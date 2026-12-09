@@ -3,6 +3,6 @@
  *  الصق رابط الخادم (Web App URL) بين علامتي التنصيص في السطر التالي:
  * ===================================================================== */
 window.PORTAL_CONFIG = {
-  API_URL: "",
+  API_URL: "https://script.google.commacrossAKfycbwhEN6LEerC6aZBZlf2IbV4lzQwoSDGs80XdjXk03HkME-o_ZeBg4PDt9glPP8gLG7eygexec",
   SCHOOL_NAME: "مدرسة ضرار بن الخطاب للبنين (5-7)"
 };
