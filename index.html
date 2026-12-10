@@ -13,13 +13,17 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=1.0.0">
+<link rel="stylesheet" href="styles.css?v=2.0.0">
 </head>
 <body>
 <div id="app"><div class="loading-screen"><div class="spinner dark"></div></div></div>
 <noscript><p style="text-align:center;padding:40px">يرجى تفعيل JavaScript لاستخدام البوابة.</p></noscript>
-<script src="config.js?v=1.0.0"></script>
-<script src="portal-core.js?v=1.0.0"></script>
-<script src="app.js?v=1.0.0"></script>
+<script>window.addEventListener("error",function(e){if(/config\.js/.test(e.filename||""))window.__CONFIG_ERROR=e.message;});</script>
+<script src="vendor/firebase-app-compat.js"></script>
+<script src="vendor/firebase-auth-compat.js"></script>
+<script src="vendor/firebase-database-compat.js"></script>
+<script src="config.js?v=2.0.0"></script>
+<script src="portal-core.js?v=2.0.0"></script>
+<script src="app.js?v=2.0.0"></script>
 </body>
 </html>

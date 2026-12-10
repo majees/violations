@@ -1,19 +1,20 @@
 # بوابة المخالفات — مدرسة ضرار بن الخطاب للبنين (5-7)
 
-بوابة لتسجيل المخالفات السلوكية للطلاب ومتابعتها، تعمل على الحاسوب والجوال، وتحفظ بياناتها سحابيًا في Google Sheets.
+بوابة لتسجيل المخالفات السلوكية للطلاب ومتابعتها، تعمل على الحاسوب والجوال، وتحفظ بياناتها سحابيًا في Firebase Realtime Database (مزامنة لحظية).
 
 ## الملفات
 | الملف | الوظيفة |
 |---|---|
 | `index.html` | الصفحة الرئيسية للبوابة |
-| `config.js` | **الملف الوحيد الذي تعدّله**: ضع فيه رابط الخادم |
+| `config.js` | **الملف الوحيد الذي تعدّله**: الصق فيه كتلة firebaseConfig |
 | `app.js` و `portal-core.js` و `styles.css` | برمجة البوابة وتصميمها |
 | `template.xlsx` | نموذج Excel لاستيراد المعلمين والطلاب والمخالفات |
-| `vendor/xlsx.full.min.js` | مكتبة قراءة ملفات Excel |
+| `vendor/` | مكتبات Firebase وقراءة ملفات Excel |
 
 ## التشغيل
-1. أنشئ جدول Google Sheets، وألصق `Code.gs` في Extensions ← Apps Script، وشغّل `setupPortal`، ثم انشره كـ Web App (Anyone).
-2. ارفع هذه الملفات إلى مستودع GitHub وفعّل GitHub Pages.
-3. ضع رابط الـ Web App في `config.js`.
+1. أنشئ مشروع Firebase وفعّل Anonymous في Authentication.
+2. أنشئ Realtime Database والصق قواعد الأمان من `database.rules.json`.
+3. سجّل تطبيق ويب وانسخ firebaseConfig إلى `config.js`.
+4. ارفع الملفات إلى GitHub Pages.
 
-التفاصيل الكاملة في دليل التثبيت.
+التفاصيل الكاملة في دليل النقل إلى Firebase.

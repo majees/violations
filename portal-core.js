@@ -4,7 +4,7 @@
  *  لا تعدّل هذا الجزء إلا إذا كنت تعرف ما تفعل.
  * ===================================================================== */
 var PORTAL = (function () {
-  var VERSION = '1.0.0';
+  var VERSION = '2.0.0';
   var DEFAULT_SCHOOL = 'مدرسة ضرار بن الخطاب للبنين (5-7)';
 
   var TABLES = {
@@ -64,6 +64,7 @@ var PORTAL = (function () {
   function uid(prefix) {
     return prefix + Date.now().toString(36).toUpperCase() + Math.random().toString(36).slice(2, 6).toUpperCase();
   }
+  function safeId(v) { v = s(v); return /^[A-Za-z0-9_-]{2,40}$/.test(v) ? v : ''; }
   function randomDigits(n) {
     var out = '';
     for (var i = 0; i < n; i++) out += String(Math.floor(Math.random() * 10));
@@ -413,6 +414,7 @@ var PORTAL = (function () {
   function detectKind(sheetName, hdr) {
     var n = key(sheetName), h = hdr.join(' | ');
     if (/تعليمات|ارشادات|ملاحظات|طريقه|instruction|readme|help/.test(n)) return null;
+    if (hasAny(h, ['معرف الطالب']) && hasAny(h, ['معرف المعلم'])) return 'violations';
     if (/ربط|توزيع|تكليف|انصبه|نصاب/.test(n)) return 'links';
     if (/معلم|مدرس|teacher/.test(n)) return 'teachers';
     if (/مخالف|سلوك|violation|type/.test(n)) return 'types';
@@ -433,7 +435,7 @@ var PORTAL = (function () {
    * ويعيد قوائم منظمة + ملخصًا لكل ورقة.
    */
   function parseImport(sheets) {
-    var res = { teachers: [], students: [], types: [], classes: [], links: [], report: [] };
+    var res = { teachers: [], students: [], types: [], classes: [], links: [], violations: [], report: [] };
     Object.keys(sheets || {}).forEach(function (sheetName) {
       var rows = (sheets[sheetName] || []).map(function (r) { return (r || []).map(s); })
         .filter(function (r) { return r.some(function (c) { return c; }); });
@@ -444,6 +446,19 @@ var PORTAL = (function () {
       res.report.push(info);
       if (!kind) return;
       var used = {}, col = {}, start = 1;
+      if (kind === 'violations') {
+        var vf = TABLES.violations.fields, vh = TABLES.violations.headers.map(key);
+        var idx = vf.map(function (f, i) { return hdr.indexOf(vh[i]); });
+        for (var vr = 1; vr < rows.length; vr++) {
+          var o = {};
+          vf.forEach(function (f, i) { o[f] = idx[i] >= 0 ? s(rows[vr][idx[i]]) : ''; });
+          if (!o.id || !o.studentId || !o.typeName) continue;
+          o['class'] = normClass(o['class']); o.date = latinDigits(o.date);
+          res.violations.push(o); info.count++;
+        }
+        return;
+      }
+      if (kind !== 'links' && kind !== 'classes') col.id = findCol(hdr, ['المعرف', 'معرف'], used);
       if (kind === 'teachers') {
         col.phone = findCol(hdr, K.phone, used);
         col.pin = findCol(hdr, K.pin, used);
@@ -483,16 +498,16 @@ var PORTAL = (function () {
         if (/^[(\[]?\s*مثال/.test(name)) { info.examples = (info.examples || 0) + 1; continue; }
         if (kind !== 'types' && name.length > 70) continue;
         if (kind === 'teachers') {
-          res.teachers.push({ name: name, pin: latinDigits(get(col.pin)), classes: splitList(get(col.cls)), phone: latinDigits(get(col.phone)) });
+          res.teachers.push({ id: get(col.id), name: name, pin: latinDigits(get(col.pin)), classes: splitList(get(col.cls)), phone: latinDigits(get(col.phone)) });
         } else if (kind === 'students' || kind === 'classSheet') {
           var c = normClass(get(col.cls)) || (kind === 'classSheet' ? normClass(sheetName) : '');
           if (!c) { info.missingClass = (info.missingClass || 0) + 1; continue; }
-          res.students.push({ name: name, 'class': c, guardian: normName(get(col.guardian)), phone: latinDigits(get(col.phone)) });
+          res.students.push({ id: get(col.id), name: name, 'class': c, guardian: normName(get(col.guardian)), phone: latinDigits(get(col.phone)) });
         } else if (kind === 'types') {
           var lv = normName(get(col.level));
           var lvl = LEVELS.filter(function (L) { return key(lv).indexOf(key(L).slice(0, 4)) >= 0; })[0] || '';
           if (!lvl) { var num = parseInt(latinDigits(lv), 10); if (num >= 1 && num <= 3) lvl = LEVELS[num - 1]; }
-          res.types.push({ name: name, level: lvl || 'بسيطة', points: latinDigits(get(col.points)) });
+          res.types.push({ id: get(col.id), name: name, level: lvl || 'بسيطة', points: latinDigits(get(col.points)) });
         } else if (kind === 'classes') {
           res.classes.push(normClass(name));
         }
@@ -536,7 +551,7 @@ var PORTAL = (function () {
         if (it.phone) t.phone = it.phone;
         sum.teachers.updated++;
       } else {
-        T.push({ id: uid('T'), name: it.name, pin: it.pin || randomDigits(4), classes: uniq(it.classes).sort(classSort).join('، '), phone: it.phone || '' });
+        T.push({ id: safeId(it.id) || uid('T'), name: it.name, pin: it.pin || randomDigits(4), classes: uniq(it.classes).sort(classSort).join('، '), phone: it.phone || '' });
         sum.teachers.added++;
       }
     });
@@ -547,16 +562,23 @@ var PORTAL = (function () {
         if (it.phone) st.phone = it.phone;
         sum.students.updated++;
       } else {
-        S.push({ id: uid('S'), name: it.name, 'class': it['class'], guardian: it.guardian, phone: it.phone });
+        S.push({ id: safeId(it.id) || uid('S'), name: it.name, 'class': it['class'], guardian: it.guardian, phone: it.phone });
         sum.students.added++;
       }
     });
     p.types.forEach(function (it) {
       var y = Y.filter(function (x) { return key(x.name) === key(it.name); })[0];
       if (y) { y.level = it.level; if (it.points) y.points = it.points; sum.types.updated++; }
-      else { Y.push({ id: uid('V'), name: it.name, level: it.level, points: it.points || String(LEVELS.indexOf(it.level) + 1) }); sum.types.added++; }
+      else { Y.push({ id: safeId(it.id) || uid('V'), name: it.name, level: it.level, points: it.points || String(LEVELS.indexOf(it.level) + 1) }); sum.types.added++; }
     });
 
+    if (p.violations.length) {
+      var V = store.read('violations'), have = {}, added = 0;
+      V.forEach(function (v) { have[v.id] = 1; });
+      p.violations.forEach(function (v) { var id = safeId(v.id); if (id && !have[id]) { v.id = id; V.push(v); have[id] = 1; added++; } });
+      if (added) store.write('violations', V);
+      sum.violations = { added: added, updated: 0 };
+    }
     var cls = C.map(function (c) { return normClass(c.name); }).concat(p.classes);
     S.forEach(function (x) { cls.push(normClass(x['class'])); });
     T.forEach(function (t) { cls = cls.concat(splitList(t.classes)); });
@@ -602,7 +624,7 @@ var PORTAL = (function () {
         case 'saveSettings': return write(function () { return saveSettings(d, store); });
         case 'importData': return write(function () { return importData(d, store); });
         case 'importFromUrl':
-          if (!store.readExternal) throw fail('الاستيراد من رابط Google Sheets غير متاح في النسخة التجريبية');
+          if (!store.readExternal) throw fail('الاستيراد من رابط غير متاح هنا. افتح الملف في Google Sheets ثم: ملف ← تنزيل ← Microsoft Excel، واستورد الملف الناتج');
           if (!/docs\.google\.com\/spreadsheets/.test(s(d.url))) throw fail('الصق رابط ملف Google Sheets صحيحًا');
           var sheets;
           try { sheets = store.readExternal(s(d.url)); }
@@ -691,5 +713,257 @@ var DemoBackend = (function () {
   return {
     handle: function (req) { load(); return PORTAL.handle(req, store); },
     reset: function () { try { localStorage.removeItem(KEY); } catch (e) {} mem = null; load(); }
+  };
+})();
+
+/* =====================================================================
+ *  الربط مع Firebase Realtime Database
+ *  - البيانات تُحمّل مرة واحدة وتصل التحديثات لحظيًا لكل الأجهزة
+ *  - كل العمليات تُحسب محليًا بنواة البوابة (PORTAL) ثم تُكتب الفروق فقط
+ *  - قواعد الأمان في Firebase تتحقق من الرقم السري / كلمة مرور المدير
+ * ===================================================================== */
+var FBBackend = (function () {
+  var app = null, db = null, auth = null;
+  var cache = { teachers: null, students: null, types: null, violations: null, config: null, secrets: null };
+  var subs = [], listening = {}, sessionKey = '', sessionAuth = null, authLost = null, onAuthLostCb = null, onDataCb = null, onConnCb = null;
+  var connected = false, readyWaiters = [], debounceT = null;
+
+  function s(v) { return v === null || v === undefined ? '' : String(v); }
+  function classKey(c) { return s(c).replace(/\//g, '|').replace(/[.#$\[\]]/g, '_') || '_'; }
+  function toArr(v) { if (!v) return []; return Array.isArray(v) ? v.filter(function (x) { return x != null; }) : Object.keys(v).map(function (k) { return v[k]; }); }
+  function errMsg(e) {
+    var m = (e && (e.code || e.message)) || String(e);
+    if (/PERMISSION_DENIED|permission/i.test(m)) return 'رفضت قاعدة البيانات العملية (صلاحيات). تأكد من نسخ قواعد الأمان إلى Firebase، أو أعد تسجيل الدخول.';
+    if (/operation-not-allowed|admin-restricted/i.test(m)) return 'تسجيل الدخول المجهول (Anonymous) غير مفعّل في Firebase ← Authentication ← Sign-in method.';
+    if (/network|unavailable|offline/i.test(m)) return 'لا يوجد اتصال بالإنترنت';
+    if (/api-key|invalid-api-key/i.test(m)) return 'مفتاح Firebase غير صحيح — راجع ملف config.js';
+    return 'خطأ في Firebase: ' + m;
+  }
+
+  function init(cfg) {
+    if (app) return;
+    if (!window.firebase) throw new Error('لم تُحمَّل مكتبات Firebase');
+    app = firebase.initializeApp(cfg);
+    auth = firebase.auth();
+    db = firebase.database();
+    db.ref('.info/connected').on('value', function (snap) { connected = !!snap.val(); if (onConnCb) onConnCb(connected); });
+  }
+  function signIn() {
+    if (auth.currentUser) return Promise.resolve(auth.currentUser);
+    return new Promise(function (res, rej) {
+      var un = auth.onAuthStateChanged(function (u) {
+        un();
+        if (u) return res(u);
+        auth.signInAnonymously().then(function (c) { res(c.user); }, rej);
+      });
+    });
+  }
+  function withTimeout(p, ms) {
+    return Promise.race([p.then(function () { return { done: true }; }), new Promise(function (r) { setTimeout(function () { r({ done: false }); }, ms); })]);
+  }
+
+  /* ---------- الاستماع للبيانات ---------- */
+  function listen(path, key, isAdmin) {
+    if (listening[key]) return;
+    listening[key] = db.ref(path);
+    listening[key].on('value', function (snap) {
+      cache[key] = snap.val() || {};
+      fireReady(); schedule();
+    }, function (err) {
+      listening[key] = null;
+      authLost = errMsg(err);
+      if (onAuthLostCb && sessionAuth) onAuthLostCb('انتهت صلاحية الدخول (ربما تغيّر الرقم السري). سجّل الدخول من جديد.');
+    });
+  }
+  function stopAll() {
+    Object.keys(listening).forEach(function (k) { if (listening[k]) listening[k].off(); listening[k] = null; });
+    Object.keys(cache).forEach(function (k) { cache[k] = null; });
+  }
+  function needed(isAdmin) { var n = ['teachers', 'students', 'types', 'violations', 'config']; if (isAdmin) n.push('secrets'); return n; }
+  function isReady(isAdmin) { return needed(isAdmin).every(function (k) { return cache[k] !== null; }); }
+  function fireReady() { readyWaiters = readyWaiters.filter(function (w) { if (isReady(w.admin)) { w.res(); return false; } return true; }); }
+  function waitReady(isAdmin) {
+    if (isReady(isAdmin)) return Promise.resolve();
+    return new Promise(function (res, rej) {
+      readyWaiters.push({ admin: isAdmin, res: res });
+      setTimeout(function () { rej(new Error(authLost || 'تأخر تحميل البيانات — تحقق من الاتصال')); }, 25000);
+    });
+  }
+  function schedule() {
+    if (!onDataCb || !sessionAuth) return;
+    clearTimeout(debounceT);
+    debounceT = setTimeout(function () {
+      if (!isReady(sessionAuth.role === 'admin')) return;
+      var r = PORTAL.handle({ action: 'bootstrap', auth: sessionAuth }, memStore(sessionAuth).store);
+      if (r.ok) onDataCb(r);
+    }, 60);
+  }
+
+  /* ---------- مخزن مؤقت في الذاكرة تعمل عليه نواة البوابة ---------- */
+  function rowsFromCache(a) {
+    var isAdmin = a.role === 'admin';
+    var conf = cache.config || {}, sec = (cache.secrets && cache.secrets.teachers) || {};
+    var settings = conf.settings || {};
+    var t = {};
+    t.settings = [
+      { key: 'schoolName', value: s(settings.schoolName) || PORTAL.DEFAULT_SCHOOL, note: '' },
+      { key: 'adminPassword', value: isAdmin ? s(a.password) : '\u0000', note: '' },
+      { key: 'notifyEmail', value: '', note: '' }
+    ];
+    t.teachers = Object.keys(cache.teachers || {}).map(function (id) {
+      var x = cache.teachers[id] || {};
+      var pin = isAdmin ? s(sec[id] && sec[id].pin) : (id === a.teacherId ? s(a.pin) : '');
+      return { id: id, name: s(x.name), pin: pin, classes: toArr(x.classes).join('، '), phone: s(x.phone) };
+    });
+    t.classes = toArr(conf.classes).map(function (n) { return { name: s(n) }; });
+    ['students', 'types', 'violations'].forEach(function (k) {
+      var fields = PORTAL.TABLES[k].fields;
+      t[k] = Object.keys(cache[k] || {}).map(function (id) {
+        var x = cache[k][id] || {}, o = {};
+        fields.forEach(function (f) { o[f] = f === 'id' ? id : s(x[f]); });
+        return o;
+      });
+    });
+    return t;
+  }
+  function memStore(a) {
+    var start = rowsFromCache(a);
+    var cur = JSON.parse(JSON.stringify(start));
+    var store = {
+      read: function (k) { return JSON.parse(JSON.stringify(cur[k] || [])); },
+      write: function (k, rows) { cur[k] = JSON.parse(JSON.stringify(rows)); },
+      append: function (k, row) { cur[k].push(JSON.parse(JSON.stringify(row))); },
+      remove: function (k, id) { cur[k] = cur[k].filter(function (r) { return r.id !== id; }); },
+      lock: function (fn) { return fn(); }
+    };
+    return { store: store, start: start, cur: cur, now: function () { return cur; } };
+  }
+  function byId(list) { var m = {}; list.forEach(function (r) { m[r.id] = r; }); return m; }
+  function clean(o) { var r = {}; Object.keys(o).forEach(function (k) { if (k !== 'id' && o[k] !== undefined && o[k] !== null && o[k] !== '') r[k] = o[k]; }); return r; }
+
+  /** يحسب الفروق بين البيانات قبل العملية وبعدها ويحوّلها إلى مسارات كتابة */
+  function diff(ms, a) {
+    var before = ms.start, after = ms.now(), up = {};
+    ['students', 'types', 'violations'].forEach(function (k) {
+      var b = byId(before[k]), c = byId(after[k]);
+      Object.keys(c).forEach(function (id) {
+        if (!b[id] || JSON.stringify(b[id]) !== JSON.stringify(c[id])) {
+          var o = clean(c[id]);
+          if (k !== 'types') o.classKey = classKey(c[id]['class']);
+          up[k + '/' + id] = o;
+        }
+      });
+      Object.keys(b).forEach(function (id) { if (!c[id]) up[k + '/' + id] = null; });
+    });
+    var bt = byId(before.teachers), ct = byId(after.teachers);
+    Object.keys(ct).forEach(function (id) {
+      var x = ct[id], o = bt[id];
+      if (!o || o.name !== x.name || o.classes !== x.classes || o.phone !== x.phone) {
+        var cls = PORTAL.splitList(x.classes), map = {};
+        cls.forEach(function (c) { map[classKey(c)] = true; });
+        var t = { name: x.name, classes: cls.length ? cls : null, cls: cls.length ? map : null, phone: x.phone || null };
+        up['teachers/' + id] = clean(t);
+      }
+      if (!o || o.pin !== x.pin) up['secrets/teachers/' + id] = x.pin ? { pin: x.pin } : null;
+    });
+    Object.keys(bt).forEach(function (id) { if (!ct[id]) { up['teachers/' + id] = null; up['secrets/teachers/' + id] = null; } });
+    var bc = JSON.stringify(before.classes.map(function (r) { return r.name; })), cc = after.classes.map(function (r) { return r.name; });
+    if (bc !== JSON.stringify(cc)) up['config/classes'] = cc.length ? cc : null;
+    var bs = {}, cs = {};
+    before.settings.forEach(function (r) { bs[r.key] = r.value; });
+    after.settings.forEach(function (r) { cs[r.key] = r.value; });
+    if (bs.schoolName !== cs.schoolName) up['config/settings/schoolName'] = cs.schoolName;
+    if (a.role === 'admin' && bs.adminPassword !== cs.adminPassword && cs.adminPassword) {
+      up['secrets/admin/password'] = cs.adminPassword;
+      up['sessions/' + auth.currentUser.uid + '/secret'] = cs.adminPassword;
+    }
+    return up;
+  }
+
+  /* ---------- الجلسة ---------- */
+  function startSession(a) {
+    var key = JSON.stringify(a);
+    if (key === sessionKey && !authLost) return Promise.resolve();
+    authLost = null;
+    stopAll();
+    return signIn().then(function (u) {
+      var sess = { role: a.role, secret: s(a.role === 'admin' ? a.password : a.pin), at: firebase.database.ServerValue.TIMESTAMP };
+      if (a.role === 'teacher') sess.teacherId = s(a.teacherId);
+      sess.secret = PORTAL.latinDigits(sess.secret);
+      return db.ref('sessions/' + u.uid).set(sess).catch(function (e) {
+        var err = new Error(a.role === 'admin' ? 'كلمة مرور مدير النظام غير صحيحة' : 'الرقم السري غير صحيح');
+        if (!/PERMISSION/i.test(e.code || e.message || '')) err = new Error(errMsg(e));
+        err.code = 'AUTH'; throw err;
+      });
+    }).then(function () {
+      sessionKey = key; sessionAuth = JSON.parse(key);
+      var admin = a.role === 'admin';
+      listen('teachers', 'teachers'); listen('config', 'config');
+      listen('students', 'students'); listen('types', 'types'); listen('violations', 'violations');
+      if (admin) listen('secrets', 'secrets');
+      return waitReady(admin);
+    });
+  }
+
+  /* ---------- الواجهة البرمجية التي يستخدمها التطبيق ---------- */
+  function publicInfo() {
+    return signIn().then(function () {
+      return Promise.all([db.ref('teachers').once('value'), db.ref('config').once('value')]);
+    }).then(function (r) {
+      var t = r[0].val() || {}, conf = r[1].val() || {};
+      var teachers = Object.keys(t).map(function (id) { return { id: id, name: s(t[id].name) }; }).sort(function (x, y) { return x.name.localeCompare(y.name, 'ar'); });
+      var st = conf.settings || {};
+      return { ok: true, school: s(st.schoolName) || PORTAL.DEFAULT_SCHOOL, teachers: teachers, needsSetup: !st.setupDone, version: PORTAL.VERSION };
+    });
+  }
+
+  /** الإعداد لأول مرة: إنشاء كلمة مرور المدير وأنواع المخالفات الافتراضية */
+  function setup(password, schoolName) {
+    password = PORTAL.latinDigits(s(password).trim());
+    if (password.length < 4) return Promise.resolve({ ok: false, error: 'كلمة المرور قصيرة (4 خانات على الأقل)' });
+    return signIn().then(function () {
+      return db.ref('secrets/admin').set({ password: password });
+    }).catch(function (e) {
+      throw new Error(/PERMISSION/i.test(e.code || e.message || '') ? 'تمت تهيئة البوابة مسبقًا. ادخل بكلمة مرور المدير.' : errMsg(e));
+    }).then(function () {
+      return startSession({ role: 'admin', password: password });
+    }).then(function () {
+      var a = { role: 'admin', password: password };
+      var ms = memStore(a);
+      PORTAL.handle({ action: 'ping' }, ms.store); // ينشئ أنواع المخالفات الافتراضية إن لم توجد
+      var up = diff(ms, a);
+      up['config/settings'] = { schoolName: PORTAL.normName(schoolName) || PORTAL.DEFAULT_SCHOOL, setupDone: true };
+      return db.ref().update(up);
+    }).then(function () { return { ok: true }; }, function (e) { return { ok: false, error: e.message || errMsg(e) }; });
+  }
+
+  function request(action, data, a) {
+    if (action === 'ping' || action === 'publicInfo') return publicInfo().catch(function (e) { return { ok: false, error: errMsg(e) }; });
+    if (!a) return Promise.resolve({ ok: false, error: 'يلزم تسجيل الدخول أولًا', code: 'AUTH' });
+    return startSession(a).then(function () {
+      var ms = memStore(a);
+      var res = PORTAL.handle({ action: action, auth: a, data: data || {} }, ms.store);
+      if (!res.ok || action === 'bootstrap' || action === 'login') return res;
+      var up = diff(ms, a);
+      if (!Object.keys(up).length) return res;
+      return withTimeout(db.ref().update(up), 4000).then(function (w) {
+        if (!w.done) res.queued = true;
+        return res;
+      }, function (e) { return { ok: false, error: errMsg(e) }; });
+    }, function (e) { return { ok: false, error: e.message || errMsg(e), code: e.code === 'AUTH' ? 'AUTH' : 'ERR' }; });
+  }
+
+  function logout() {
+    var u = auth && auth.currentUser;
+    var p = u ? db.ref('sessions/' + u.uid).remove().catch(function () {}) : Promise.resolve();
+    sessionKey = ''; sessionAuth = null; stopAll();
+    return p;
+  }
+
+  return {
+    init: init, request: request, setup: setup, logout: logout,
+    onData: function (cb) { onDataCb = cb; }, onAuthLost: function (cb) { onAuthLostCb = cb; },
+    onConnection: function (cb) { onConnCb = cb; }, isConnected: function () { return connected; },
+    _classKey: classKey
   };
 })();

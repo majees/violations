@@ -92,7 +92,16 @@
     imp: { sheets: null, fileName: '', parsed: null, mode: 'merge', url: '' },
     dirty: false
   };
-  if (CFG.API_URL) state.demo = false;
+  var FBCFG = (CFG.FIREBASE && CFG.FIREBASE.apiKey) ? CFG.FIREBASE : null;
+  var FB_ERR = '';
+  if (FBCFG) {
+    if (!FBCFG.databaseURL) FB_ERR = 'إعدادات Firebase في config.js ينقصها السطر databaseURL. أنشئ Realtime Database أولًا، ثم انسخ رابطها من أعلى صفحة Realtime Database وأضفه هكذا:  databaseURL: "https://….firebasedatabase.app",';
+    else {
+      try { FBBackend.init(FBCFG); } catch (e) { FB_ERR = 'تعذّر تشغيل Firebase: ' + e.message; }
+    }
+  }
+  if (CFG.API_URL || FBCFG) state.demo = false;
+  function isFB() { return !!FBCFG && !state.demo; }
 
   /* ------------------------------ الاتصال بالخادم ------------------------------ */
   function api(action, data, noAuth) {
@@ -100,6 +109,10 @@
     if (!noAuth && state.session) req.auth = state.session.auth;
     if (state.demo) {
       return sleep(120).then(function () { return DemoBackend.handle(clone(req)); });
+    }
+    if (isFB()) {
+      if (FB_ERR) return Promise.reject(netErr(FB_ERR));
+      return FBBackend.request(action, data || {}, noAuth ? null : (state.session && state.session.auth));
     }
     if (!state.apiUrl) return Promise.reject(new Error('لم يتم ربط البوابة بالخادم بعد'));
     return fetch(state.apiUrl, { method: 'POST', body: JSON.stringify(req), redirect: 'follow' })
@@ -170,7 +183,18 @@
     renderView();
   }
   document.addEventListener('focusout', function () { setTimeout(function () { if (state.dirty) { state.dirty = false; safeRender(); } }, 300); });
-  setInterval(function () { if (document.visibilityState === 'visible') sync(); }, POLL_MS);
+  setInterval(function () { if (document.visibilityState === 'visible' && !isFB()) sync(); }, POLL_MS);
+  if (FBCFG && !FB_ERR) {
+    FBBackend.onData(function (d) {
+      if (!state.session || state.demo) return;
+      var before = state.data ? sig(state.data) : '';
+      setData(d); state.lastSync = new Date(); state.online = true;
+      if (before !== sig(d)) safeRender();
+      paintSync();
+    });
+    FBBackend.onAuthLost(function (m) { if (state.session && !state.demo) logout(m); });
+    FBBackend.onConnection(function (c) { state.online = c; paintSync(); });
+  }
   document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') sync(); });
   window.addEventListener('online', function () { sync(); });
   window.addEventListener('offline', function () { state.online = false; paintSync(); });
@@ -178,7 +202,7 @@
   function paintSync() {
     var el = $('#sync'); if (!el) return;
     var dot = state.syncing ? 'busy' : (state.online ? '' : 'off');
-    var txt = state.syncing ? 'جارٍ المزامنة…' : !state.online ? 'غير متصل' : state.lastSync ? 'متزامن · ' + pad(state.lastSync.getHours()) + ':' + pad(state.lastSync.getMinutes()) : 'متصل';
+    var txt = state.syncing ? 'جارٍ المزامنة…' : !state.online ? 'غير متصل' : isFB() ? 'متصل · مزامنة لحظية' : state.lastSync ? 'متزامن · ' + pad(state.lastSync.getHours()) + ':' + pad(state.lastSync.getMinutes()) : 'متصل';
     if (state.pending.length) txt += ' · ' + state.pending.length + ' بانتظار الإرسال';
     el.innerHTML = '<span class="dot ' + dot + '"></span><span class="txt">' + txt + '</span>';
     el.title = state.demo ? 'النسخة التجريبية: البيانات محفوظة في هذا المتصفح فقط' : 'البيانات محفوظة سحابيًا في Google Sheets — اضغط للمزامنة الآن';
@@ -255,7 +279,9 @@
   var app = document.getElementById('app');
 
   function boot() {
-    if (!state.apiUrl && !state.demo) return renderSetup();
+    if (window.__CONFIG_ERROR && !state.demo) return renderSetup('ملف config.js فيه خطأ في الكتابة (' + window.__CONFIG_ERROR + '). غالبًا نُسخ معه سطر import أو بقيت الكتلة القديمة. يجب أن يحتوي على كتلة واحدة فقط تبدأ بـ const firebaseConfig = {  وتنتهي بـ };');
+    if (FB_ERR && !state.demo) return renderSetup(FB_ERR);
+    if (!FBCFG && !state.apiUrl && !state.demo) return renderSetup();
     if (state.session) {
       var cached = LS.get('cache_' + state.session.auth.role + '_' + (state.session.auth.teacherId || ''), null);
       if (cached) state.data = cached;
@@ -270,15 +296,44 @@
       '<div class="hero-copy"><h1>بوابة <em>المخالفات</em><br>السلوكية للطلاب</h1><p>سجّل المخالفات من أي جهاز في ثوانٍ، وتابع سجل كل طالب، مع مزامنة سحابية فورية بين جميع الأجهزة.</p></div>' +
       '<div class="hero-feats"><span>' + ic('cloud') + 'مزامنة سحابية</span><span>' + ic('phone') + 'تعمل على الجوال والحاسوب</span><span>' + ic('upload') + 'استيراد من Excel</span><span>' + ic('chart') + 'تقارير وفرز</span></div></section>';
   }
-  function renderSetup() {
+  function renderSetup(err) {
     app.innerHTML = '<div class="auth">' + heroHTML() + '<section class="auth-panel"><div class="auth-card">' +
-      '<h2>إعداد البوابة</h2><p class="sub">البوابة غير مربوطة بقاعدة البيانات بعد. الصق رابط الخادم (Web App) الذي حصلت عليه من Google Apps Script.</p>' +
-      '<div class="field"><label>رابط الخادم</label><input class="inp" id="apiUrl" dir="ltr" placeholder="https://script.google.com/macros/s/…/exec"></div>' +
-      '<button class="btn primary block lg" data-act="saveApi">' + ic('link') + 'ربط البوابة</button>' +
+      '<h2>إعداد البوابة</h2>' +
+      (err ? '<p class="help" style="color:var(--l3);border-color:#f3c6cc;background:var(--l3-bg)">' + ic('alert') + ' ' + esc(err) + '</p>'
+        : '<p class="sub">البوابة غير مربوطة بقاعدة البيانات بعد. افتح ملف <b>config.js</b> على GitHub والصق فيه إعدادات Firebase كما في الدليل، ثم حدّث الصفحة.</p>') +
+      '<button class="btn primary block lg" data-act="reload">' + ic('refresh') + 'تحديث الصفحة</button>' +
       '<div class="or">أو</div>' +
       '<button class="btn ghost block" data-act="startDemo">' + ic('eye') + 'تجربة البوابة ببيانات تجريبية</button>' +
-      '<p class="help" style="margin-top:18px">💡 لكي لا يحتاج كل جهاز إلى لصق الرابط، ضع الرابط مرة واحدة في ملف <b>config.js</b> على GitHub (الخطوة 4 في الدليل).</p>' +
       '</div></section></div>';
+  }
+
+  /* ---------- الإعداد لأول مرة (Firebase) ---------- */
+  function renderFirstRun(school) {
+    app.innerHTML = '<div class="auth">' + heroHTML() + '<section class="auth-panel"><div class="auth-card">' +
+      '<h2>تهيئة البوابة لأول مرة</h2><p class="sub">قاعدة البيانات جاهزة وفارغة. أنشئ الآن كلمة مرور <b>مدير النظام</b> — تُطلب هذه الشاشة مرة واحدة فقط.</p>' +
+      '<form id="firstRunForm"><div class="field"><label>اسم المدرسة</label><input class="inp" id="frSchool" value="' + esc(school || schoolName()) + '"></div>' +
+      '<div class="field"><label>كلمة مرور مدير النظام (6 خانات أو أكثر يُنصح بها)</label><input class="inp" id="frPass" type="password" autocomplete="new-password"></div>' +
+      '<div class="field"><label>تأكيد كلمة المرور</label><input class="inp" id="frPass2" type="password" autocomplete="new-password"></div>' +
+      '<button class="btn primary block lg" type="submit" id="frBtn">' + ic('key') + 'إنشاء وتشغيل البوابة</button></form>' +
+      '<p class="help" style="margin-top:14px">احفظ كلمة المرور في مكان آمن. يمكن تغييرها لاحقًا من «الإدارة ← الإعدادات».</p>' +
+      '</div></section></div>';
+  }
+  function doFirstRun(e) {
+    e.preventDefault();
+    var p1 = $('#frPass').value.trim(), p2 = $('#frPass2').value.trim();
+    if (p1.length < 4) return toast('كلمة المرور قصيرة جدًا (4 خانات على الأقل)', 'err');
+    if (p1 !== p2) return toast('كلمتا المرور غير متطابقتين', 'err');
+    var btn = $('#frBtn'); busy(btn, true);
+    FBBackend.setup(p1, $('#frSchool').value).then(function (r) {
+      if (!r.ok) { busy(btn, false); return toast(r.error, 'err'); }
+      loginRole = 'admin';
+      state.session = { auth: { role: 'admin', password: PORTAL.latinDigits(p1) } };
+      return call('bootstrap').then(function (d) {
+        state.session.user = d.user; state.session.school = d.school; LS.set('session', state.session);
+        setData(d); state.lastSync = new Date(); state.view = 'admin'; state.adminTab = 'import'; LS.set('view', 'admin');
+        renderShell(); toast('تمت تهيئة البوابة ✓ ابدأ باستيراد المعلمين والطلاب');
+      });
+    }).catch(function (err) { busy(btn, false); toast(err.message, 'err'); });
   }
 
   /* ---------- شاشة الدخول ---------- */
@@ -297,8 +352,12 @@
       (state.demo ? '<div class="demo-note"><b>النسخة التجريبية:</b> كلمة مرور المدير <b>1234</b> — والأرقام السرية للمعلمين: <b>1111</b> و<b>2222</b> و<b>3333</b> و<b>4444</b> (بترتيب ظهورهم في ملف الاستيراد).</div>' : '') +
       '<div class="tiny-links">' + (state.demo ? '<button data-act="exitDemo">الخروج من النسخة التجريبية</button>' : (!CFG.API_URL ? '<button data-act="resetApi">تغيير رابط الخادم</button>' : '<span></span>')) + '<span style="color:var(--muted)">الإصدار ' + PORTAL.VERSION + '</span></div>' +
       '</div></section></div>';
+    if (loginRole !== 'teacher' && isFB()) {
+      api('publicInfo', {}, true).then(function (r) { if (r && r.ok && r.needsSetup) renderFirstRun(r.school); }).catch(function () {});
+    }
     if (loginRole === 'teacher') {
       api('publicInfo', {}, true).then(function (r) {
+        if (r && r.ok && r.needsSetup && isFB()) return renderFirstRun(r.school);
         var sel = $('#lgTeacher'); if (!sel) return;
         if (!r.ok) throw new Error(r.error);
         if (r.school && $('.auth-hero .brandmark b')) $('.auth-hero .brandmark b').textContent = r.school;
@@ -335,6 +394,7 @@
     }).catch(function (err) { state.session = null; busy(btn, false); toast(err.message, 'err'); });
   }
   function logout(msg) {
+    if (isFB()) FBBackend.logout();
     state.session = null; state.data = null; LS.del('session');
     renderLogin(msg);
   }
@@ -757,8 +817,9 @@
     return '<div class="split"><div class="card card-pad">' +
       '<h3>' + ic('upload') + 'استيراد المعلمين والطلاب والمخالفات</h3>' +
       '<label class="drop" id="drop"><input type="file" id="impFile" accept=".xlsx,.xls,.csv" hidden>' + ic('file') + '<b>' + (im.fileName ? esc(im.fileName) : 'اختر ملف Excel أو اسحبه إلى هنا') + '</b><span>xlsx · xls · csv</span></label>' +
-      '<div class="or">أو من Google Sheets</div>' +
-      '<div class="field"><input class="inp" data-bind="imp.url" dir="ltr" placeholder="https://docs.google.com/spreadsheets/d/…" value="' + esc(im.url) + '"></div>' +
+      (isFB() || state.demo ? '<p class="help" style="margin-top:14px">🔁 <b>لنقل بياناتك من Google Sheets القديم:</b> افتح الجدول القديم ثم <b>ملف ← تنزيل ← Microsoft Excel</b>، واختر الملف الناتج هنا. يُنقل المعلمون (بأرقامهم السرية) والطلاب وأنواع المخالفات <b>والمخالفات المسجلة</b>.</p>'
+        : '<div class="or">أو من Google Sheets</div>' +
+      '<div class="field"><input class="inp" data-bind="imp.url" dir="ltr" placeholder="https://docs.google.com/spreadsheets/d/…" value="' + esc(im.url) + '"></div>') +
       '<div class="lbl" style="margin:16px 0 8px">طريقة الاستيراد</div>' +
       '<div class="radio-cards">' +
       '<label class="radio-card ' + (im.mode === 'merge' ? 'on' : '') + '"><input type="radio" name="impMode" value="merge"' + (im.mode === 'merge' ? ' checked' : '') + '><div><b>دمج مع الموجود</b><span>يضيف الجديد ويحدّث الموجود دون حذف شيء</span></div></label>' +
@@ -825,6 +886,7 @@
             '<div><span>المعلمون</span><b>' + s.teachers.added + ' جديد · ' + s.teachers.updated + ' محدَّث</b></div>' +
             '<div><span>الطلاب</span><b>' + s.students.added + ' جديد · ' + s.students.updated + ' محدَّث</b></div>' +
             '<div><span>أنواع المخالفات</span><b>' + s.types.added + ' جديد · ' + s.types.updated + ' محدَّث</b></div>' +
+            (s.violations ? '<div><span>المخالفات المنقولة</span><b>' + s.violations.added + '</b></div>' : '') +
             '<div><span>عدد الصفوف الآن</span><b>' + s.classes + '</b></div></div>' +
             (s.teachers.added ? '<p class="help" style="margin-top:12px">💡 المعلمون الذين لم يُكتب لهم رقم سري حصلوا على رقم تلقائي. اطبع «بطاقات الدخول» من تبويب المعلمين لتوزيعها.</p>' : ''));
         });
@@ -840,18 +902,19 @@
     var s = D().settings || {};
     return '<div class="split"><div class="card card-pad"><h3>' + ic('gear') + 'إعدادات البوابة</h3>' +
       '<div class="field"><label>اسم المدرسة</label><input class="inp" id="setSchool" value="' + esc(s.schoolName || schoolName()) + '"></div>' +
-      '<div class="field"><label>بريد إشعارات المخالفات (اختياري)</label><input class="inp" id="setEmail" type="email" dir="ltr" value="' + esc(s.notifyEmail || '') + '" placeholder="name@example.com"><span class="help" style="padding:6px 10px">يصل بريد عند تسجيل كل مخالفة جديدة. اتركه فارغًا لإيقاف الإشعارات.</span></div>' +
+      (isFB() ? '' : '<div class="field"><label>بريد إشعارات المخالفات (اختياري)</label><input class="inp" id="setEmail" type="email" dir="ltr" value="' + esc(s.notifyEmail || '') + '" placeholder="name@example.com"><span class="help" style="padding:6px 10px">يصل بريد عند تسجيل كل مخالفة جديدة. اتركه فارغًا لإيقاف الإشعارات.</span></div>') +
       '<div class="field"><label>كلمة مرور جديدة لمدير النظام</label><input class="inp" id="setPass" type="password" placeholder="اتركه فارغًا لعدم التغيير"></div>' +
       '<button class="btn primary" data-act="saveSettings">' + ic('check') + 'حفظ الإعدادات</button></div>' +
       '<div class="card card-pad"><h3>' + ic('cloud') + 'الاتصال والمزامنة</h3>' +
-      '<div class="report" style="margin:0"><div><span>الحالة</span><b>' + (state.demo ? 'نسخة تجريبية (بيانات محلية)' : state.online ? 'متصل بـ Google Sheets' : 'غير متصل') + '</b></div>' +
+      '<div class="report" style="margin:0"><div><span>الحالة</span><b>' + (state.demo ? 'نسخة تجريبية (بيانات محلية)' : !state.online ? 'غير متصل' : isFB() ? 'متصل بـ Firebase' : 'متصل بـ Google Sheets') + '</b></div>' +
       '<div><span>آخر مزامنة</span><b>' + (state.lastSync ? pad(state.lastSync.getHours()) + ':' + pad(state.lastSync.getMinutes()) : '—') + '</b></div>' +
-      '<div><span>المزامنة التلقائية</span><b>كل ' + Math.round(POLL_MS / 1000) + ' ثانية</b></div>' +
+      '<div><span>المزامنة التلقائية</span><b>' + (isFB() ? 'لحظية' : 'كل ' + Math.round(POLL_MS / 1000) + ' ثانية') + '</b></div>' +
       '<div><span>الإصدار</span><b>' + PORTAL.VERSION + '</b></div></div>' +
-      (!state.demo ? '<p class="help" style="margin-top:12px;word-break:break-all">رابط الخادم: <span dir="ltr">' + esc(state.apiUrl) + '</span></p>' : '') +
+      (!state.demo ? '<p class="help" style="margin-top:12px;word-break:break-all">' + (isFB() ? 'قاعدة البيانات: <span dir="ltr">' + esc(FBCFG.databaseURL) + '</span>' : 'رابط الخادم: <span dir="ltr">' + esc(state.apiUrl) + '</span>') + '</p>' : '') +
       '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn ghost" data-act="syncNow">' + ic('refresh') + 'مزامنة الآن</button>' +
       (state.demo ? '<button class="btn danger" data-act="resetDemo">' + ic('refresh') + 'إعادة ضبط البيانات التجريبية</button>' : '') + '</div>' +
-      '<p class="help" style="margin-top:14px">📁 جميع البيانات محفوظة في جدول Google Sheets الخاص بك ويمكنك فتحه في أي وقت لعمل نسخة احتياطية (ملف ← إنشاء نسخة).</p>' +
+      (isFB() ? '<p class="help" style="margin-top:14px">📁 البيانات محفوظة في Firebase. لعمل نسخة احتياطية: «سجل المخالفات ← كل الفترات ← تصدير Excel»، أو من Firebase: Realtime Database ← ⋮ ← Export JSON.</p>'
+        : '<p class="help" style="margin-top:14px">📁 جميع البيانات محفوظة في جدول Google Sheets الخاص بك ويمكنك فتحه في أي وقت لعمل نسخة احتياطية (ملف ← إنشاء نسخة).</p>') +
       '</div></div>';
   }
 
@@ -903,7 +966,7 @@
     if (t.name === 'impMode') { state.imp.mode = t.value; renderAdmin(); }
     if (t.name === 'tcls') t.closest('.check').classList.toggle('on', t.checked);
   });
-  document.addEventListener('submit', function (e) { if (e.target.id === 'loginForm') doLogin(e); });
+  document.addEventListener('submit', function (e) { if (e.target.id === 'loginForm') doLogin(e); if (e.target.id === 'firstRunForm') doFirstRun(e); });
   document.addEventListener('dragover', function (e) { var d = e.target.closest && e.target.closest('#drop'); if (d) { e.preventDefault(); d.classList.add('over'); } });
   document.addEventListener('dragleave', function (e) { var d = e.target.closest && e.target.closest('#drop'); if (d) d.classList.remove('over'); });
   document.addEventListener('drop', function (e) { var d = e.target.closest && e.target.closest('#drop'); if (d) { e.preventDefault(); d.classList.remove('over'); readImportFile(e.dataTransfer.files[0]); } });
@@ -919,7 +982,8 @@
       api('ping', {}, true).then(function (r) { if (!r.ok) throw new Error(r.error); toast('تم الربط بنجاح ✓'); renderLogin(); }).catch(function (e) { toast(e.message, 'err'); });
     },
     startDemo: function () { state.demo = true; LS.set('demo', true); loginRole = 'admin'; renderLogin(); },
-    exitDemo: function () { state.demo = false; LS.set('demo', false); state.session = null; LS.del('session'); state.data = null; if (state.apiUrl) renderLogin(); else renderSetup(); },
+    exitDemo: function () { state.demo = false; LS.set('demo', false); state.session = null; LS.del('session'); state.data = null; boot(); },
+    reload: function () { location.reload(); },
     resetApi: function () { state.apiUrl = ''; LS.del('apiUrl'); renderSetup(); },
     role: function (el) { loginRole = el.dataset.v; renderLogin(); },
     logout: function () { confirmBox('تسجيل الخروج', 'هل تريد تسجيل الخروج من البوابة على هذا الجهاز؟', 'خروج').then(function (ok) { if (ok) logout(); }); },
