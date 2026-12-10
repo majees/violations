@@ -8,13 +8,13 @@
 
 // ⬇⬇⬇ الصق كود firebaseConfig هنا ⬇⬇⬇
 const firebaseConfig = {
-  apiKey: "",
-  authDomain: "",
-  databaseURL: "",
-  projectId: "",
-  storageBucket: "",
-  messagingSenderId: "",
-  appId: ""
+  apiKey: "AIzaSyAczpzLaEWsLdj__oAIayOuDt4gEDPcqZk",
+  authDomain: "dirar-violations.firebaseapp.com",
+  databaseURL: "https://dirar-violations-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "dirar-violations",
+  storageBucket: "dirar-violations.firebasestorage.app",
+  messagingSenderId: "573481381786",
+  appId: "1:573481381786:web:e9b4a746052c0c92f19423"
 };
 // ⬆⬆⬆ نهاية اللصق ⬆⬆⬆
 
