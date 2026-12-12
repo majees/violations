@@ -27,31 +27,6 @@ function vHome() {
       : '<div class="card kpi"><span class="ic gold">' + ic('edit') + '</span><b>' + all.filter(function (v) { return v.teacherId === myId() && v.date >= ws; }).length + '</b><span>ما سجّلته هذا الأسبوع</span><small class="mut">' + d.classes.length + ' صفوف</small></div>') +
     '</div>';
 
-  // الاتجاه الأسبوعي
-  var weeks = [];
-  for (var i = 7; i >= 0; i--) { var s0 = addDays(ws, -7 * i); weeks.push({ s: s0, e: addDays(s0, 6), n: 0, p: 0 }); }
-  all.forEach(function (v) { for (var j = 0; j < weeks.length; j++) if (v.date >= weeks[j].s && v.date <= weeks[j].e) { if (kindOf(v) === 'pos') weeks[j].p++; else weeks[j].n++; break; } });
-  var mx = Math.max.apply(null, weeks.map(function (w) { return Math.max(w.n, w.p); }).concat([1]));
-  var trend = '<div class="card pad"><h3>' + ic('chart') + 'اتجاه السلوك — آخر 8 أسابيع<span class="sp legend"><span><i style="background:var(--neg)"></i>مخالفات</span><span><i style="background:var(--pos)"></i>إيجابي</span></span></h3><div class="trend">' +
-    weeks.map(function (w, k) { var dd = pdate(w.s); return '<div class="tw" title="أسبوع ' + fshort(w.s) + ': ' + w.n + ' مخالفة، ' + w.p + ' إيجابي"><div class="tb"><i class="n" style="height:' + (w.n / mx * 100) + '%"></i><i class="p" style="height:' + (w.p / mx * 100) + '%"></i></div><small>' + (k === 7 ? 'هذا الأسبوع' : dd.getDate() + '/' + (dd.getMonth() + 1)) + '</small></div>'; }).join('') +
-    '</div></div>';
-
-  // الخريطة الحرارية
-  var from = addDays(t, -59), cells = {}, hmax = 1;
-  all.forEach(function (v) { if (kindOf(v) !== 'neg' || v.date < from) return; var dw = pdate(v.date).getDay(); if (dw > 4) return; var k2 = dw + '|' + normPeriod(v.period); cells[k2] = (cells[k2] || 0) + 1; if (cells[k2] > hmax) hmax = cells[k2]; });
-  var cols = PERIODS.filter(function (p) { for (var dw2 = 0; dw2 < 5; dw2++) if (cells[dw2 + '|' + p]) return true; return /^الحصة [1-7]$/.test(p); });
-  var heat = '<div class="card pad"><h3>' + ic('flame') + 'متى تكثر المخالفات؟<span class="sp mut" style="font-size:12px;font-weight:400">آخر 60 يومًا</span></h3>' +
-    '<div class="heat" style="grid-template-columns:62px repeat(' + cols.length + ',minmax(34px,1fr))"><span></span>' + cols.map(function (c) { return '<span class="hh">' + esc(c.replace('الحصة ', 'ح').replace('الطابور الصباحي', 'الطابور').replace('نهاية الدوام', 'النهاية')) + '</span>'; }).join('') +
-    [0, 1, 2, 3, 4].map(function (dw) { return '<span class="hd">' + DAYS[dw] + '</span>' + cols.map(function (c) { var n = cells[dw + '|' + c] || 0; return '<span class="hc" title="' + DAYS[dw] + ' · ' + esc(c) + ': ' + n + '" style="background:color-mix(in srgb,var(--neg) ' + (n ? 12 + Math.round(n / hmax * 70) : 0) + '%,var(--line2))">' + (n || '') + '</span>'; }).join(''); }).join('') +
-    '</div></div>';
-
-  // الصفوف
-  var clsArr = d.classes.map(function (c) { var st = studentsIn(c); if (!st.length) return null; var a = Math.round(st.reduce(function (x, s) { return x + scoreOf(s.id).score; }, 0) / st.length); return [c, a]; }).filter(Boolean).sort(function (a, b) { return b[1] - a[1]; });
-  var classes = '<div class="card pad"><h3>' + ic('grid') + 'متوسط الرصيد حسب الصف</h3>' + barsHTML(clsArr, 'pos', 100) + '</div>';
-  var ms = monthStart(), monthV = all.filter(function (v) { return v.date >= ms; });
-  var topNeg = '<div class="card pad"><h3>' + ic('alert') + 'أكثر المخالفات هذا الشهر</h3>' + barsHTML(countBy(monthV.filter(function (v) { return kindOf(v) === 'neg'; }), function (v) { return v.typeName; }).slice(0, 5), 'neg') + '</div>';
-  var topPos = '<div class="card pad"><h3>' + ic('star') + 'أكثر السلوكيات الإيجابية</h3>' + barsHTML(countBy(monthV.filter(function (v) { return kindOf(v) === 'pos'; }), function (v) { return v.typeName; }).slice(0, 5), 'pos') + '</div>';
-
   var low = d.students.map(function (s) { return { s: s, sc: scoreOf(s.id) }; }).filter(function (x) { return x.sc.score < 75; }).sort(function (a, b) { return a.sc.score - b.sc.score; }).slice(0, 6);
   var watch = '<div class="card pad"><h3>' + ic('user') + 'طلاب يحتاجون متابعة</h3>' + (low.length ? '<ul class="plist">' + low.map(function (x) {
     return '<li class="clickable" data-act="openStudent" data-id="' + esc(x.s.id) + '">' + ringHTML(x.sc.score, 40, 5) + '<span class="nm"><b>' + esc(x.s.name) + '</b><small>الصف ' + esc(x.s['class']) + ' · ' + x.sc.neg + ' مخالفة</small></span></li>';
@@ -61,9 +36,7 @@ function vHome() {
 
   return '<div class="ph"><div><h1>' + greet() + '، ' + esc(String(u.name || '').split(' ')[0]) + '</h1><p>' + esc(fdate(t)) + ' · ' + esc(schoolName()) + '</p></div>' +
     '<div class="acts"><button class="btn neg" data-act="quickRec" data-v="neg">' + ic('alert') + 'مخالفة</button><button class="btn pos" data-act="quickRec" data-v="pos">' + ic('star') + 'سلوك إيجابي</button></div></div>' +
-    kp + '<div class="grid2">' + trend + heat + '</div>' +
-    '<div class="grid3">' + classes + topNeg + topPos + '</div>' +
-    '<div class="grid2">' + watch + recent + '</div>';
+    kp + '<div class="grid2">' + recent + watch + '</div>';
 }
 function tlItem(v, showStudent) {
   var d = pdate(v.date), k = kindOf(v), pend = isPending(v.id);

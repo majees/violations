@@ -19,22 +19,16 @@ function honorData(range) {
 var HR = [['week', 'هذا الأسبوع'], ['month', 'هذا الشهر'], ['term', 'هذا الفصل'], ['all', 'كل الأوقات']];
 function vHonor() {
   var r = state.honor.range, h = honorData(r), top = h.students.slice(0, 10);
-  var pod = function (x, i) {
-    if (!x) return '<div></div>';
-    return '<div class="card pd p' + (i + 1) + ' clickable" data-act="openStudent" data-id="' + esc(x.s.id) + '"><div class="medal">' + (i + 1) + '</div><b>' + esc(x.s.name) + '</b><span class="tag" style="margin-top:4px">' + esc(x.s['class']) + '</span><div class="pts">' + sn('+' + x.pos) + '</div><small class="mut">' + x.n + ' سلوك إيجابي</small></div>';
-  };
-  return '<div class="ph"><div><h1>لوحة الشرف</h1><p>نحتفي بالطلاب المتميزين — الترتيب حسب صافي النقاط (الإيجابي ناقص المخالفات)</p></div>' +
-    '<div class="acts"><button class="btn gh" data-act="displayMode">' + ic('tv') + 'وضع العرض على الشاشة</button></div></div>' +
-    '<div class="chips" style="margin-bottom:18px">' + HR.map(function (x) { return '<button class="chip' + (r === x[0] ? ' on' : '') + '" data-act="honorRange" data-v="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>' +
-    (top.length ? '<div class="podium">' + pod(top[1], 1) + pod(top[0], 0) + pod(top[2], 2) + '</div>' : '<div class="card empty" style="margin-bottom:18px">' + ic('trophy') + '<div>لم يُسجَّل سلوك إيجابي في هذه الفترة بعد — ابدأ بتسجيل أول إشادة!</div></div>') +
-    '<div class="grid2"><div class="card pad"><h3>' + ic('star') + 'المراكز 4 – 10</h3>' + (top.length > 3 ? '<ul class="plist">' + top.slice(3).map(function (x, i) {
-      return '<li class="clickable" data-act="openStudent" data-id="' + esc(x.s.id) + '"><span class="av">' + (i + 4) + '</span><span class="nm"><b>' + esc(x.s.name) + '</b><small>الصف ' + esc(x.s['class']) + ' · ' + x.n + ' سلوك إيجابي</small></span><b style="color:var(--pos)">' + sn('+' + x.net) + '</b>' +
+  return '<div class="ph"><div><h1>لوحة الشرف</h1><p>الطلاب الأكثر تميزًا حسب صافي النقاط (الإيجابي ناقص المخالفات)</p></div>' +
+    (top.length ? '<div class="acts"><button class="btn gh" data-act="printCerts">' + ic('print') + 'طباعة شهادات العشرة الأوائل</button></div>' : '') + '</div>' +
+    '<div class="chips" style="margin-bottom:16px">' + HR.map(function (x) { return '<button class="chip' + (r === x[0] ? ' on' : '') + '" data-act="honorRange" data-v="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>' +
+    '<div class="grid2"><div class="card pad"><h3>' + ic('trophy') + 'أفضل 10 طلاب</h3>' + (top.length ? '<ul class="plist">' + top.map(function (x, i) {
+      return '<li class="clickable" data-act="openStudent" data-id="' + esc(x.s.id) + '"><span class="av"' + (i < 3 ? ' style="background:var(--gold-bg);color:var(--gold)"' : '') + '>' + (i + 1) + '</span><span class="nm"><b>' + esc(x.s.name) + '</b><small>الصف ' + esc(x.s['class']) + ' · ' + x.n + ' سلوك إيجابي</small></span><b style="color:var(--pos)">' + sn('+' + x.net) + '</b>' +
         '<button class="ib" data-act="printDoc" data-doc="cert" data-id="' + esc(x.s.id) + '" title="شهادة تقدير">' + ic('print') + '</button></li>';
-    }).join('') + '</ul>' : '<div class="empty">لا يوجد بعد</div>') +
-    (top.length ? '<button class="btn gh sm" style="margin-top:12px" data-act="printCerts">' + ic('print') + 'طباعة شهادات العشرة الأوائل</button>' : '') + '</div>' +
-    '<div class="card pad"><h3>' + ic('grid') + 'ترتيب الصفوف<span class="sp mut" style="font-size:12px;font-weight:400">صافي النقاط لكل طالب</span></h3>' +
+    }).join('') + '</ul>' : '<div class="empty">' + ic('trophy') + '<div>لم يُسجَّل سلوك إيجابي في هذه الفترة بعد</div></div>') + '</div>' +
+    '<div class="card pad"><h3>' + ic('grid') + 'ترتيب الصفوف</h3>' +
     (h.classes.length ? '<ul class="plist">' + h.classes.map(function (c, i) {
-      return '<li><span class="av" style="' + (i < 3 ? 'background:var(--gold-bg);color:var(--gold)' : '') + '">' + (i + 1) + '</span><span class="nm"><b>الصف ' + esc(c.c) + '</b><small>متوسط الرصيد ' + c.avg + ' · ' + sn('+' + c.pos + ' / −' + c.neg) + '</small></span><b style="color:' + (c.per >= 0 ? 'var(--pos)' : 'var(--neg)') + '">' + sn((c.per > 0 ? '+' : '') + c.per) + '</b></li>';
+      return '<li><span class="av">' + (i + 1) + '</span><span class="nm"><b>الصف ' + esc(c.c) + '</b><small>متوسط الرصيد ' + c.avg + '</small></span><b style="color:' + (c.per >= 0 ? 'var(--pos)' : 'var(--neg)') + '">' + sn((c.per > 0 ? '+' : '') + c.per) + '</b></li>';
     }).join('') + '</ul>' : '<div class="empty">لا توجد صفوف</div>') + '</div></div>';
 }
 var dispTimer = null;

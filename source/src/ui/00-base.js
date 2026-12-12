@@ -286,12 +286,9 @@ function opt(v, l, sel) { return '<option value="' + esc(v) + '"' + (String(v) =
 function sn(x) { return '<bdi class="n">' + x + '</bdi>'; }
 function lvBadge(v) { return kindOf(v) === 'pos' ? '<span class="badge b-pos">' + ic('star') + 'إيجابي ' + sn('+' + esc(v.points || 1)) + '</span>' : '<span class="badge lv-' + esc(v.level || '') + '">' + esc(v.level || 'غير مصنفة') + '</span>'; }
 function scoreColor(s) { return s >= 90 ? 'var(--pos)' : s >= 75 ? 'var(--acc)' : s >= 55 ? 'var(--gold)' : 'var(--neg)'; }
-function ringHTML(score, size, stroke) {
-  size = size || 64; stroke = stroke || 7;
-  var r = (size - stroke) / 2, c = 2 * Math.PI * r, off = c * (1 - score / 100);
-  return '<span class="ring" style="width:' + size + 'px;height:' + size + 'px"><svg width="' + size + '" height="' + size + '"><circle cx="' + size / 2 + '" cy="' + size / 2 + '" r="' + r + '" stroke="var(--line2)" stroke-width="' + stroke + '" fill="none"/>' +
-    '<circle cx="' + size / 2 + '" cy="' + size / 2 + '" r="' + r + '" stroke="' + scoreColor(score) + '" stroke-width="' + stroke + '" fill="none" stroke-linecap="round" stroke-dasharray="' + c.toFixed(1) + '" stroke-dashoffset="' + off.toFixed(1) + '"/></svg>' +
-    '<span class="v" style="font-size:' + Math.round(size * 0.27) + 'px">' + Math.round(score) + (size >= 90 ? '<small>من 100</small>' : '') + '</span></span>';
+function ringHTML(score, size) {
+  size = size || 44; var c = scoreColor(score), big = size >= 90;
+  return '<span class="score' + (big ? ' big' : '') + '" style="--sc:' + c + ';' + (big ? '' : 'width:' + Math.max(34, Math.round(size * 0.8)) + 'px;height:' + Math.max(28, Math.round(size * 0.62)) + 'px;font-size:' + Math.max(12, Math.round(size * 0.26)) + 'px') + '" title="رصيد السلوك">' + Math.round(score) + (big ? '<small>رصيد السلوك</small>' : '') + '</span>';
 }
 function rangeBounds(r, from, to) {
   if (r === 'today') return [today(), today()];

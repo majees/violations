@@ -1,5 +1,5 @@
 /* عامل الخدمة: يجعل المنصة تفتح بسرعة وتعمل دون اتصال */
-var VERSION = '3.0.0.2612121916';
+var VERSION = '3.1.0.2612121939';
 var CACHE = 'rasid-' + VERSION;
 var SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'portal-core.js', 'config.js', 'manifest.webmanifest',
   'vendor/firebase-app-compat.js', 'vendor/firebase-auth-compat.js', 'vendor/firebase-database-compat.js', 'icons/icon-192.png'];

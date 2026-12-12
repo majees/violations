@@ -1,5 +1,5 @@
 /* ==================== الإدارة ==================== */
-var ADM = [['teachers', 'users', 'المعلمون'], ['students', 'user', 'الطلاب'], ['classes', 'grid', 'الصفوف'], ['types', 'tag', 'أنواع السلوك'], ['ladder', 'ladder', 'سلّم الإجراءات'], ['templates', 'msg', 'رسائل واتساب'], ['brand', 'palette', 'الهوية والمظهر'], ['import', 'upload', 'الاستيراد'], ['settings', 'gear', 'الإعدادات']];
+var ADM = [['teachers', 'users', 'المعلمون'], ['students', 'user', 'الطلاب'], ['classes', 'grid', 'الصفوف'], ['types', 'tag', 'أنواع السلوك'], ['ladder', 'ladder', 'سلّم الإجراءات'], ['brand', 'palette', 'الهوية والمظهر'], ['import', 'upload', 'الاستيراد'], ['settings', 'gear', 'الإعدادات']];
 function vAdmin() {
   var t = state.adm.tab, d = D();
   var body = { teachers: aTeachers, students: aStudents, classes: aClasses, types: aTypes, ladder: aLadder, templates: aTemplates, brand: aBrand, import: aImport, settings: aSettings }[t] || aTeachers;

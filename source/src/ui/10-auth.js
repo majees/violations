@@ -4,13 +4,7 @@ var loginRole = LS.get('loginRole', 'teacher');
 
 function heroHTML() {
   return '<section class="hero"><div class="brand">' + markHTML() + '<div><b>' + esc(schoolName()) + '</b><small>' + APP_NAME + ' · منصة متابعة السلوك</small></div></div>' +
-    '<div><h1>كل طالب له رصيد،<br>وكل سلوك يُحتسب.</h1><p>سجّل المخالفات والسلوك الإيجابي في ثوانٍ، وتابع رصيد كل طالب، ودع سلّم الإجراءات ينبّهك قبل أن تتفاقم المشكلة.</p></div>' +
-    '<div class="hero-art" aria-hidden="true">' +
-    '<svg class="gauge-art" viewBox="0 0 170 170"><circle cx="85" cy="85" r="70" stroke="rgba(255,255,255,.18)" stroke-width="14" fill="none"/><circle cx="85" cy="85" r="70" stroke="#fff" stroke-width="14" fill="none" stroke-linecap="round" stroke-dasharray="440" stroke-dashoffset="70" transform="rotate(-90 85 85)"/><text x="85" y="92" text-anchor="middle" fill="#fff" font-size="40" font-weight="700" font-family="Readex Pro">92</text><text x="85" y="116" text-anchor="middle" fill="rgba(255,255,255,.75)" font-size="13" font-family="Readex Pro">رصيد السلوك</text></svg>' +
-    '<div class="float-card fc1"><span class="dot" style="background:#34c99a">' + ic('star') + '</span>مشاركة متميزة · +2</div>' +
-    '<div class="float-card fc2"><span class="dot" style="background:#ff7a6b">' + ic('alert') + '</span>التأخر عن الحصة · −1</div>' +
-    '<div class="float-card fc3"><span class="dot" style="background:#f0b43c">' + ic('ladder') + '</span>تنبيه: التواصل مع ولي الأمر</div>' +
-    '</div></section>';
+    '<div><h1>متابعة سلوك الطلاب</h1><p>تسجيل المخالفات والسلوك الإيجابي ومتابعة رصيد كل طالب.</p></div><span></span></section>';
 }
 function renderSetup(err) {
   app.innerHTML = '<div class="auth">' + heroHTML() + '<section class="auth-side"><div class="auth-card">' +

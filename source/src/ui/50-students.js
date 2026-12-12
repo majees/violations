@@ -45,7 +45,7 @@ function vStudent() {
       var e = ev.filter(function (x) { return x.rule.id === r.id; })[0];
       return '<div class="pi"><div><b>' + esc(r.action) + '</b><div class="mut" style="font-size:12.5px">' + (r.kind === 'points' ? 'كل ' + r.count + ' نقاط مخالفات' : 'كل ' + r.count + ' مخالفات ' + esc(r.level)) + '</div></div>' +
         '<span>' + (e && e.pending ? '<span class="badge b-neg">مستحق الآن</span>' : lvl ? '<span class="badge b-pos">نُفّذ ' + lvl + '×</span>' : '<span class="mut">' + rem + ' / ' + r.count + '</span>') + '</span>' +
-        '<div class="pt"><div class="pf' + (e && e.pending ? ' hit' : '') + '" style="width:' + (e && e.pending ? 100 : Math.round(rem / r.count * 100)) + '%"></div></div>' +
+
         (e && e.pending ? '<div style="grid-column:1/-1">' + alertRowHTML(s, e).replace('class="alert-row"', 'class="alert-row" style="padding:8px 0;border:0"') + '</div>' : '') + '</div>';
     }).join('') + '</div>' : '<div class="empty">لم تحدد الإدارة سلّم إجراءات بعد</div>') + '</div>';
   } else {
@@ -59,7 +59,7 @@ function vStudent() {
     '<div class="stats"><span class="badge" style="background:color-mix(in srgb,' + scoreColor(sc.score) + ' 14%,transparent);color:' + scoreColor(sc.score) + '">' + esc(sc.band) + '</span><span class="badge b-neg">' + sc.neg + ' مخالفة · ' + sn('−' + sc.negPts) + '</span><span class="badge b-pos">' + sc.pos + ' إيجابي · ' + sn('+' + sc.posPts) + '</span>' +
     Object.keys(sc.byLevel).map(function (L) { return '<span class="badge lv-' + esc(L) + '">' + esc(L) + ': ' + sc.byLevel[L] + '</span>'; }).join('') + '</div></div>' +
     '<div class="acts"><button class="btn pri sm" data-act="recFor" data-id="' + esc(s.id) + '">' + ic('plus') + 'تسجيل سلوك</button>' +
-    '<button class="btn wa sm" data-act="waStudent" data-id="' + esc(s.id) + '">' + ic('wa') + 'مراسلة ولي الأمر</button>' +
+
     '<span class="menu"><button class="btn gh sm" data-act="docMenu" data-id="' + esc(s.id) + '">' + ic('print') + 'نماذج وتقارير</button></span></div></div>' +
     '<div class="tabs">' + tabs.map(function (t) { return '<button class="' + (pr.tab === t[0] ? 'on' : '') + '" data-act="prTab" data-v="' + t[0] + '">' + ic(t[1]) + t[2] + '</button>'; }).join('') + '</div>' + body;
 }

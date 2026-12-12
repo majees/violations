@@ -44,8 +44,7 @@ function resultsHTML() {
   var list = filtered(), f = state.f, neg = list.filter(function (v) { return kindOf(v) === 'neg'; }), pos = list.length - neg.length;
   var st = {}; list.forEach(function (v) { st[v.studentId] = 1; });
   var shown = list.slice(0, f.limit);
-  return '<div class="kpis"><div class="card kpi"><span class="ic neg">' + ic('alert') + '</span><b>' + neg.length + '</b><span>مخالفة</span></div><div class="card kpi"><span class="ic pos">' + ic('star') + '</span><b>' + pos + '</b><span>سلوك إيجابي</span></div>' +
-    '<div class="card kpi"><span class="ic acc">' + ic('users') + '</span><b>' + Object.keys(st).length + '</b><span>طالبًا</span></div><div class="card kpi"><span class="ic gold">' + ic('flame') + '</span><b>' + neg.filter(function (v) { return v.level === 'جسيمة'; }).length + '</b><span>مخالفة جسيمة</span></div></div>' +
+  return '<p class="mut" style="margin:0 0 12px">' + neg.length + ' مخالفة · ' + pos + ' سلوك إيجابي · ' + Object.keys(st).length + ' طالبًا</p>' +
     '<div class="card"><div class="tw-wrap"><table class="tbl resp"><thead><tr><th>التاريخ</th><th>الطالب</th><th>الصف</th><th>السلوك</th><th>التصنيف</th><th>المعلم</th><th>الإجراء</th><th></th></tr></thead><tbody>' +
     (shown.length ? shown.map(function (v) {
       var pend = isPending(v.id), can = !pend && (isAdmin() || v.teacherId === myId());

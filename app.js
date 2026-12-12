@@ -289,12 +289,9 @@ function opt(v, l, sel) { return '<option value="' + esc(v) + '"' + (String(v) =
 function sn(x) { return '<bdi class="n">' + x + '</bdi>'; }
 function lvBadge(v) { return kindOf(v) === 'pos' ? '<span class="badge b-pos">' + ic('star') + 'إيجابي ' + sn('+' + esc(v.points || 1)) + '</span>' : '<span class="badge lv-' + esc(v.level || '') + '">' + esc(v.level || 'غير مصنفة') + '</span>'; }
 function scoreColor(s) { return s >= 90 ? 'var(--pos)' : s >= 75 ? 'var(--acc)' : s >= 55 ? 'var(--gold)' : 'var(--neg)'; }
-function ringHTML(score, size, stroke) {
-  size = size || 64; stroke = stroke || 7;
-  var r = (size - stroke) / 2, c = 2 * Math.PI * r, off = c * (1 - score / 100);
-  return '<span class="ring" style="width:' + size + 'px;height:' + size + 'px"><svg width="' + size + '" height="' + size + '"><circle cx="' + size / 2 + '" cy="' + size / 2 + '" r="' + r + '" stroke="var(--line2)" stroke-width="' + stroke + '" fill="none"/>' +
-    '<circle cx="' + size / 2 + '" cy="' + size / 2 + '" r="' + r + '" stroke="' + scoreColor(score) + '" stroke-width="' + stroke + '" fill="none" stroke-linecap="round" stroke-dasharray="' + c.toFixed(1) + '" stroke-dashoffset="' + off.toFixed(1) + '"/></svg>' +
-    '<span class="v" style="font-size:' + Math.round(size * 0.27) + 'px">' + Math.round(score) + (size >= 90 ? '<small>من 100</small>' : '') + '</span></span>';
+function ringHTML(score, size) {
+  size = size || 44; var c = scoreColor(score), big = size >= 90;
+  return '<span class="score' + (big ? ' big' : '') + '" style="--sc:' + c + ';' + (big ? '' : 'width:' + Math.max(34, Math.round(size * 0.8)) + 'px;height:' + Math.max(28, Math.round(size * 0.62)) + 'px;font-size:' + Math.max(12, Math.round(size * 0.26)) + 'px') + '" title="رصيد السلوك">' + Math.round(score) + (big ? '<small>رصيد السلوك</small>' : '') + '</span>';
 }
 function rangeBounds(r, from, to) {
   if (r === 'today') return [today(), today()];
@@ -338,13 +335,7 @@ var loginRole = LS.get('loginRole', 'teacher');
 
 function heroHTML() {
   return '<section class="hero"><div class="brand">' + markHTML() + '<div><b>' + esc(schoolName()) + '</b><small>' + APP_NAME + ' · منصة متابعة السلوك</small></div></div>' +
-    '<div><h1>كل طالب له رصيد،<br>وكل سلوك يُحتسب.</h1><p>سجّل المخالفات والسلوك الإيجابي في ثوانٍ، وتابع رصيد كل طالب، ودع سلّم الإجراءات ينبّهك قبل أن تتفاقم المشكلة.</p></div>' +
-    '<div class="hero-art" aria-hidden="true">' +
-    '<svg class="gauge-art" viewBox="0 0 170 170"><circle cx="85" cy="85" r="70" stroke="rgba(255,255,255,.18)" stroke-width="14" fill="none"/><circle cx="85" cy="85" r="70" stroke="#fff" stroke-width="14" fill="none" stroke-linecap="round" stroke-dasharray="440" stroke-dashoffset="70" transform="rotate(-90 85 85)"/><text x="85" y="92" text-anchor="middle" fill="#fff" font-size="40" font-weight="700" font-family="Readex Pro">92</text><text x="85" y="116" text-anchor="middle" fill="rgba(255,255,255,.75)" font-size="13" font-family="Readex Pro">رصيد السلوك</text></svg>' +
-    '<div class="float-card fc1"><span class="dot" style="background:#34c99a">' + ic('star') + '</span>مشاركة متميزة · +2</div>' +
-    '<div class="float-card fc2"><span class="dot" style="background:#ff7a6b">' + ic('alert') + '</span>التأخر عن الحصة · −1</div>' +
-    '<div class="float-card fc3"><span class="dot" style="background:#f0b43c">' + ic('ladder') + '</span>تنبيه: التواصل مع ولي الأمر</div>' +
-    '</div></section>';
+    '<div><h1>متابعة سلوك الطلاب</h1><p>تسجيل المخالفات والسلوك الإيجابي ومتابعة رصيد كل طالب.</p></div><span></span></section>';
 }
 function renderSetup(err) {
   app.innerHTML = '<div class="auth">' + heroHTML() + '<section class="auth-side"><div class="auth-card">' +
@@ -560,31 +551,6 @@ function vHome() {
       : '<div class="card kpi"><span class="ic gold">' + ic('edit') + '</span><b>' + all.filter(function (v) { return v.teacherId === myId() && v.date >= ws; }).length + '</b><span>ما سجّلته هذا الأسبوع</span><small class="mut">' + d.classes.length + ' صفوف</small></div>') +
     '</div>';
 
-  // الاتجاه الأسبوعي
-  var weeks = [];
-  for (var i = 7; i >= 0; i--) { var s0 = addDays(ws, -7 * i); weeks.push({ s: s0, e: addDays(s0, 6), n: 0, p: 0 }); }
-  all.forEach(function (v) { for (var j = 0; j < weeks.length; j++) if (v.date >= weeks[j].s && v.date <= weeks[j].e) { if (kindOf(v) === 'pos') weeks[j].p++; else weeks[j].n++; break; } });
-  var mx = Math.max.apply(null, weeks.map(function (w) { return Math.max(w.n, w.p); }).concat([1]));
-  var trend = '<div class="card pad"><h3>' + ic('chart') + 'اتجاه السلوك — آخر 8 أسابيع<span class="sp legend"><span><i style="background:var(--neg)"></i>مخالفات</span><span><i style="background:var(--pos)"></i>إيجابي</span></span></h3><div class="trend">' +
-    weeks.map(function (w, k) { var dd = pdate(w.s); return '<div class="tw" title="أسبوع ' + fshort(w.s) + ': ' + w.n + ' مخالفة، ' + w.p + ' إيجابي"><div class="tb"><i class="n" style="height:' + (w.n / mx * 100) + '%"></i><i class="p" style="height:' + (w.p / mx * 100) + '%"></i></div><small>' + (k === 7 ? 'هذا الأسبوع' : dd.getDate() + '/' + (dd.getMonth() + 1)) + '</small></div>'; }).join('') +
-    '</div></div>';
-
-  // الخريطة الحرارية
-  var from = addDays(t, -59), cells = {}, hmax = 1;
-  all.forEach(function (v) { if (kindOf(v) !== 'neg' || v.date < from) return; var dw = pdate(v.date).getDay(); if (dw > 4) return; var k2 = dw + '|' + normPeriod(v.period); cells[k2] = (cells[k2] || 0) + 1; if (cells[k2] > hmax) hmax = cells[k2]; });
-  var cols = PERIODS.filter(function (p) { for (var dw2 = 0; dw2 < 5; dw2++) if (cells[dw2 + '|' + p]) return true; return /^الحصة [1-7]$/.test(p); });
-  var heat = '<div class="card pad"><h3>' + ic('flame') + 'متى تكثر المخالفات؟<span class="sp mut" style="font-size:12px;font-weight:400">آخر 60 يومًا</span></h3>' +
-    '<div class="heat" style="grid-template-columns:62px repeat(' + cols.length + ',minmax(34px,1fr))"><span></span>' + cols.map(function (c) { return '<span class="hh">' + esc(c.replace('الحصة ', 'ح').replace('الطابور الصباحي', 'الطابور').replace('نهاية الدوام', 'النهاية')) + '</span>'; }).join('') +
-    [0, 1, 2, 3, 4].map(function (dw) { return '<span class="hd">' + DAYS[dw] + '</span>' + cols.map(function (c) { var n = cells[dw + '|' + c] || 0; return '<span class="hc" title="' + DAYS[dw] + ' · ' + esc(c) + ': ' + n + '" style="background:color-mix(in srgb,var(--neg) ' + (n ? 12 + Math.round(n / hmax * 70) : 0) + '%,var(--line2))">' + (n || '') + '</span>'; }).join(''); }).join('') +
-    '</div></div>';
-
-  // الصفوف
-  var clsArr = d.classes.map(function (c) { var st = studentsIn(c); if (!st.length) return null; var a = Math.round(st.reduce(function (x, s) { return x + scoreOf(s.id).score; }, 0) / st.length); return [c, a]; }).filter(Boolean).sort(function (a, b) { return b[1] - a[1]; });
-  var classes = '<div class="card pad"><h3>' + ic('grid') + 'متوسط الرصيد حسب الصف</h3>' + barsHTML(clsArr, 'pos', 100) + '</div>';
-  var ms = monthStart(), monthV = all.filter(function (v) { return v.date >= ms; });
-  var topNeg = '<div class="card pad"><h3>' + ic('alert') + 'أكثر المخالفات هذا الشهر</h3>' + barsHTML(countBy(monthV.filter(function (v) { return kindOf(v) === 'neg'; }), function (v) { return v.typeName; }).slice(0, 5), 'neg') + '</div>';
-  var topPos = '<div class="card pad"><h3>' + ic('star') + 'أكثر السلوكيات الإيجابية</h3>' + barsHTML(countBy(monthV.filter(function (v) { return kindOf(v) === 'pos'; }), function (v) { return v.typeName; }).slice(0, 5), 'pos') + '</div>';
-
   var low = d.students.map(function (s) { return { s: s, sc: scoreOf(s.id) }; }).filter(function (x) { return x.sc.score < 75; }).sort(function (a, b) { return a.sc.score - b.sc.score; }).slice(0, 6);
   var watch = '<div class="card pad"><h3>' + ic('user') + 'طلاب يحتاجون متابعة</h3>' + (low.length ? '<ul class="plist">' + low.map(function (x) {
     return '<li class="clickable" data-act="openStudent" data-id="' + esc(x.s.id) + '">' + ringHTML(x.sc.score, 40, 5) + '<span class="nm"><b>' + esc(x.s.name) + '</b><small>الصف ' + esc(x.s['class']) + ' · ' + x.sc.neg + ' مخالفة</small></span></li>';
@@ -594,9 +560,7 @@ function vHome() {
 
   return '<div class="ph"><div><h1>' + greet() + '، ' + esc(String(u.name || '').split(' ')[0]) + '</h1><p>' + esc(fdate(t)) + ' · ' + esc(schoolName()) + '</p></div>' +
     '<div class="acts"><button class="btn neg" data-act="quickRec" data-v="neg">' + ic('alert') + 'مخالفة</button><button class="btn pos" data-act="quickRec" data-v="pos">' + ic('star') + 'سلوك إيجابي</button></div></div>' +
-    kp + '<div class="grid2">' + trend + heat + '</div>' +
-    '<div class="grid3">' + classes + topNeg + topPos + '</div>' +
-    '<div class="grid2">' + watch + recent + '</div>';
+    kp + '<div class="grid2">' + recent + watch + '</div>';
 }
 function tlItem(v, showStudent) {
   var d = pdate(v.date), k = kindOf(v), pend = isPending(v.id);
@@ -693,7 +657,7 @@ function miniProfile(s) {
     '<div style="flex:1;min-width:0"><b style="font-size:17px;display:block">' + esc(s.name) + '</b><span class="mut">الصف ' + esc(s['class']) + ' · ' + esc(sc.band) + '</span>' +
     '<div class="chips" style="margin-top:6px"><span class="badge b-neg">' + sc.neg + ' مخالفة · ' + sn('−' + sc.negPts) + '</span><span class="badge b-pos">' + sc.pos + ' إيجابي · ' + sn('+' + sc.posPts) + '</span></div></div></div>' +
     '<div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap"><button class="btn gh sm" data-act="openStudent" data-id="' + esc(s.id) + '">' + ic('user') + 'الملف الكامل</button>' +
-    '<button class="btn wa sm" data-act="waStudent" data-id="' + esc(s.id) + '">' + ic('wa') + 'ولي الأمر</button></div>' +
+    '</div>' +
     (list.length ? '<ul class="tl">' + list.slice(0, 6).map(function (v) { return tlItem(v, false); }).join('') + '</ul>' : '<div class="empty">' + ic('check') + '<div>سجل الطالب نظيف</div></div>') + '</div>';
 }
 function saveRec(btn) {
@@ -737,7 +701,7 @@ function alertRowHTML(st, x) {
   var r = x.rule, what = r.kind === 'points' ? 'مجموع نقاط المخالفات ' + x.value + ' (الحد ' + r.count + ')' : x.value + ' مخالفة ' + r.level + ' (الحد ' + r.count + ')';
   return '<div class="alert-row">' + ringHTML(scoreOf(st.id).score, 46, 5) + '<div><b class="clickable" data-act="openStudent" data-id="' + esc(st.id) + '">' + esc(st.name) + '</b> <span class="tag">' + esc(st['class']) + '</span>' +
     '<div class="mut" style="font-size:13px">' + esc(what) + (x.level > 1 ? ' · للمرة ' + x.level : '') + '</div><div style="font-weight:600;color:var(--neg)">' + ic('ladder') + ' ' + esc(r.action) + '</div></div>' +
-    '<div class="acts"><button class="btn wa sm" data-act="waLadder" data-id="' + esc(st.id) + '" data-rule="' + esc(r.id) + '">' + ic('wa') + 'واتساب</button>' +
+    '<div class="acts">' +
     (isAdmin() ? '<button class="btn gh sm" data-act="openCase" data-id="' + esc(st.id) + '">' + ic('folder') + 'ملف حالة</button><button class="btn pri sm" data-act="ack" data-id="' + esc(st.id) + '" data-rule="' + esc(r.id) + '" data-level="' + x.level + '">' + ic('check') + 'تم الإجراء</button>' : '<span class="mut" style="font-size:12px">أبلغ إدارة المدرسة</span>') + '</div></div>';
 }
 /* ==================== الطلاب وملف الطالب ==================== */
@@ -787,7 +751,7 @@ function vStudent() {
       var e = ev.filter(function (x) { return x.rule.id === r.id; })[0];
       return '<div class="pi"><div><b>' + esc(r.action) + '</b><div class="mut" style="font-size:12.5px">' + (r.kind === 'points' ? 'كل ' + r.count + ' نقاط مخالفات' : 'كل ' + r.count + ' مخالفات ' + esc(r.level)) + '</div></div>' +
         '<span>' + (e && e.pending ? '<span class="badge b-neg">مستحق الآن</span>' : lvl ? '<span class="badge b-pos">نُفّذ ' + lvl + '×</span>' : '<span class="mut">' + rem + ' / ' + r.count + '</span>') + '</span>' +
-        '<div class="pt"><div class="pf' + (e && e.pending ? ' hit' : '') + '" style="width:' + (e && e.pending ? 100 : Math.round(rem / r.count * 100)) + '%"></div></div>' +
+
         (e && e.pending ? '<div style="grid-column:1/-1">' + alertRowHTML(s, e).replace('class="alert-row"', 'class="alert-row" style="padding:8px 0;border:0"') + '</div>' : '') + '</div>';
     }).join('') + '</div>' : '<div class="empty">لم تحدد الإدارة سلّم إجراءات بعد</div>') + '</div>';
   } else {
@@ -801,7 +765,7 @@ function vStudent() {
     '<div class="stats"><span class="badge" style="background:color-mix(in srgb,' + scoreColor(sc.score) + ' 14%,transparent);color:' + scoreColor(sc.score) + '">' + esc(sc.band) + '</span><span class="badge b-neg">' + sc.neg + ' مخالفة · ' + sn('−' + sc.negPts) + '</span><span class="badge b-pos">' + sc.pos + ' إيجابي · ' + sn('+' + sc.posPts) + '</span>' +
     Object.keys(sc.byLevel).map(function (L) { return '<span class="badge lv-' + esc(L) + '">' + esc(L) + ': ' + sc.byLevel[L] + '</span>'; }).join('') + '</div></div>' +
     '<div class="acts"><button class="btn pri sm" data-act="recFor" data-id="' + esc(s.id) + '">' + ic('plus') + 'تسجيل سلوك</button>' +
-    '<button class="btn wa sm" data-act="waStudent" data-id="' + esc(s.id) + '">' + ic('wa') + 'مراسلة ولي الأمر</button>' +
+
     '<span class="menu"><button class="btn gh sm" data-act="docMenu" data-id="' + esc(s.id) + '">' + ic('print') + 'نماذج وتقارير</button></span></div></div>' +
     '<div class="tabs">' + tabs.map(function (t) { return '<button class="' + (pr.tab === t[0] ? 'on' : '') + '" data-act="prTab" data-v="' + t[0] + '">' + ic(t[1]) + t[2] + '</button>'; }).join('') + '</div>' + body;
 }
@@ -880,8 +844,7 @@ function resultsHTML() {
   var list = filtered(), f = state.f, neg = list.filter(function (v) { return kindOf(v) === 'neg'; }), pos = list.length - neg.length;
   var st = {}; list.forEach(function (v) { st[v.studentId] = 1; });
   var shown = list.slice(0, f.limit);
-  return '<div class="kpis"><div class="card kpi"><span class="ic neg">' + ic('alert') + '</span><b>' + neg.length + '</b><span>مخالفة</span></div><div class="card kpi"><span class="ic pos">' + ic('star') + '</span><b>' + pos + '</b><span>سلوك إيجابي</span></div>' +
-    '<div class="card kpi"><span class="ic acc">' + ic('users') + '</span><b>' + Object.keys(st).length + '</b><span>طالبًا</span></div><div class="card kpi"><span class="ic gold">' + ic('flame') + '</span><b>' + neg.filter(function (v) { return v.level === 'جسيمة'; }).length + '</b><span>مخالفة جسيمة</span></div></div>' +
+  return '<p class="mut" style="margin:0 0 12px">' + neg.length + ' مخالفة · ' + pos + ' سلوك إيجابي · ' + Object.keys(st).length + ' طالبًا</p>' +
     '<div class="card"><div class="tw-wrap"><table class="tbl resp"><thead><tr><th>التاريخ</th><th>الطالب</th><th>الصف</th><th>السلوك</th><th>التصنيف</th><th>المعلم</th><th>الإجراء</th><th></th></tr></thead><tbody>' +
     (shown.length ? shown.map(function (v) {
       var pend = isPending(v.id), can = !pend && (isAdmin() || v.teacherId === myId());
@@ -927,22 +890,16 @@ function honorData(range) {
 var HR = [['week', 'هذا الأسبوع'], ['month', 'هذا الشهر'], ['term', 'هذا الفصل'], ['all', 'كل الأوقات']];
 function vHonor() {
   var r = state.honor.range, h = honorData(r), top = h.students.slice(0, 10);
-  var pod = function (x, i) {
-    if (!x) return '<div></div>';
-    return '<div class="card pd p' + (i + 1) + ' clickable" data-act="openStudent" data-id="' + esc(x.s.id) + '"><div class="medal">' + (i + 1) + '</div><b>' + esc(x.s.name) + '</b><span class="tag" style="margin-top:4px">' + esc(x.s['class']) + '</span><div class="pts">' + sn('+' + x.pos) + '</div><small class="mut">' + x.n + ' سلوك إيجابي</small></div>';
-  };
-  return '<div class="ph"><div><h1>لوحة الشرف</h1><p>نحتفي بالطلاب المتميزين — الترتيب حسب صافي النقاط (الإيجابي ناقص المخالفات)</p></div>' +
-    '<div class="acts"><button class="btn gh" data-act="displayMode">' + ic('tv') + 'وضع العرض على الشاشة</button></div></div>' +
-    '<div class="chips" style="margin-bottom:18px">' + HR.map(function (x) { return '<button class="chip' + (r === x[0] ? ' on' : '') + '" data-act="honorRange" data-v="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>' +
-    (top.length ? '<div class="podium">' + pod(top[1], 1) + pod(top[0], 0) + pod(top[2], 2) + '</div>' : '<div class="card empty" style="margin-bottom:18px">' + ic('trophy') + '<div>لم يُسجَّل سلوك إيجابي في هذه الفترة بعد — ابدأ بتسجيل أول إشادة!</div></div>') +
-    '<div class="grid2"><div class="card pad"><h3>' + ic('star') + 'المراكز 4 – 10</h3>' + (top.length > 3 ? '<ul class="plist">' + top.slice(3).map(function (x, i) {
-      return '<li class="clickable" data-act="openStudent" data-id="' + esc(x.s.id) + '"><span class="av">' + (i + 4) + '</span><span class="nm"><b>' + esc(x.s.name) + '</b><small>الصف ' + esc(x.s['class']) + ' · ' + x.n + ' سلوك إيجابي</small></span><b style="color:var(--pos)">' + sn('+' + x.net) + '</b>' +
+  return '<div class="ph"><div><h1>لوحة الشرف</h1><p>الطلاب الأكثر تميزًا حسب صافي النقاط (الإيجابي ناقص المخالفات)</p></div>' +
+    (top.length ? '<div class="acts"><button class="btn gh" data-act="printCerts">' + ic('print') + 'طباعة شهادات العشرة الأوائل</button></div>' : '') + '</div>' +
+    '<div class="chips" style="margin-bottom:16px">' + HR.map(function (x) { return '<button class="chip' + (r === x[0] ? ' on' : '') + '" data-act="honorRange" data-v="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>' +
+    '<div class="grid2"><div class="card pad"><h3>' + ic('trophy') + 'أفضل 10 طلاب</h3>' + (top.length ? '<ul class="plist">' + top.map(function (x, i) {
+      return '<li class="clickable" data-act="openStudent" data-id="' + esc(x.s.id) + '"><span class="av"' + (i < 3 ? ' style="background:var(--gold-bg);color:var(--gold)"' : '') + '>' + (i + 1) + '</span><span class="nm"><b>' + esc(x.s.name) + '</b><small>الصف ' + esc(x.s['class']) + ' · ' + x.n + ' سلوك إيجابي</small></span><b style="color:var(--pos)">' + sn('+' + x.net) + '</b>' +
         '<button class="ib" data-act="printDoc" data-doc="cert" data-id="' + esc(x.s.id) + '" title="شهادة تقدير">' + ic('print') + '</button></li>';
-    }).join('') + '</ul>' : '<div class="empty">لا يوجد بعد</div>') +
-    (top.length ? '<button class="btn gh sm" style="margin-top:12px" data-act="printCerts">' + ic('print') + 'طباعة شهادات العشرة الأوائل</button>' : '') + '</div>' +
-    '<div class="card pad"><h3>' + ic('grid') + 'ترتيب الصفوف<span class="sp mut" style="font-size:12px;font-weight:400">صافي النقاط لكل طالب</span></h3>' +
+    }).join('') + '</ul>' : '<div class="empty">' + ic('trophy') + '<div>لم يُسجَّل سلوك إيجابي في هذه الفترة بعد</div></div>') + '</div>' +
+    '<div class="card pad"><h3>' + ic('grid') + 'ترتيب الصفوف</h3>' +
     (h.classes.length ? '<ul class="plist">' + h.classes.map(function (c, i) {
-      return '<li><span class="av" style="' + (i < 3 ? 'background:var(--gold-bg);color:var(--gold)' : '') + '">' + (i + 1) + '</span><span class="nm"><b>الصف ' + esc(c.c) + '</b><small>متوسط الرصيد ' + c.avg + ' · ' + sn('+' + c.pos + ' / −' + c.neg) + '</small></span><b style="color:' + (c.per >= 0 ? 'var(--pos)' : 'var(--neg)') + '">' + sn((c.per > 0 ? '+' : '') + c.per) + '</b></li>';
+      return '<li><span class="av">' + (i + 1) + '</span><span class="nm"><b>الصف ' + esc(c.c) + '</b><small>متوسط الرصيد ' + c.avg + '</small></span><b style="color:' + (c.per >= 0 ? 'var(--pos)' : 'var(--neg)') + '">' + sn((c.per > 0 ? '+' : '') + c.per) + '</b></li>';
     }).join('') + '</ul>' : '<div class="empty">لا توجد صفوف</div>') + '</div></div>';
 }
 var dispTimer = null;
@@ -1020,7 +977,7 @@ function caseModal(id) {
     }, { wide: true, noFocus: true, icon: 'check', extra: closed ? '<button class="btn gh" data-act="caseStatus" data-id="' + esc(c.id) + '" data-v="open">إعادة فتح</button><button class="btn dg" data-act="caseDel" data-id="' + esc(c.id) + '">' + ic('trash') + 'حذف الملف</button>' : '<button class="btn pos" data-act="caseStatus" data-id="' + esc(c.id) + '" data-v="closed">' + ic('check') + 'إغلاق الحالة</button>' });
 }
 /* ==================== الإدارة ==================== */
-var ADM = [['teachers', 'users', 'المعلمون'], ['students', 'user', 'الطلاب'], ['classes', 'grid', 'الصفوف'], ['types', 'tag', 'أنواع السلوك'], ['ladder', 'ladder', 'سلّم الإجراءات'], ['templates', 'msg', 'رسائل واتساب'], ['brand', 'palette', 'الهوية والمظهر'], ['import', 'upload', 'الاستيراد'], ['settings', 'gear', 'الإعدادات']];
+var ADM = [['teachers', 'users', 'المعلمون'], ['students', 'user', 'الطلاب'], ['classes', 'grid', 'الصفوف'], ['types', 'tag', 'أنواع السلوك'], ['ladder', 'ladder', 'سلّم الإجراءات'], ['brand', 'palette', 'الهوية والمظهر'], ['import', 'upload', 'الاستيراد'], ['settings', 'gear', 'الإعدادات']];
 function vAdmin() {
   var t = state.adm.tab, d = D();
   var body = { teachers: aTeachers, students: aStudents, classes: aClasses, types: aTypes, ladder: aLadder, templates: aTemplates, brand: aBrand, import: aImport, settings: aSettings }[t] || aTeachers;

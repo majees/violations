@@ -84,7 +84,7 @@ function miniProfile(s) {
     '<div style="flex:1;min-width:0"><b style="font-size:17px;display:block">' + esc(s.name) + '</b><span class="mut">الصف ' + esc(s['class']) + ' · ' + esc(sc.band) + '</span>' +
     '<div class="chips" style="margin-top:6px"><span class="badge b-neg">' + sc.neg + ' مخالفة · ' + sn('−' + sc.negPts) + '</span><span class="badge b-pos">' + sc.pos + ' إيجابي · ' + sn('+' + sc.posPts) + '</span></div></div></div>' +
     '<div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap"><button class="btn gh sm" data-act="openStudent" data-id="' + esc(s.id) + '">' + ic('user') + 'الملف الكامل</button>' +
-    '<button class="btn wa sm" data-act="waStudent" data-id="' + esc(s.id) + '">' + ic('wa') + 'ولي الأمر</button></div>' +
+    '</div>' +
     (list.length ? '<ul class="tl">' + list.slice(0, 6).map(function (v) { return tlItem(v, false); }).join('') + '</ul>' : '<div class="empty">' + ic('check') + '<div>سجل الطالب نظيف</div></div>') + '</div>';
 }
 function saveRec(btn) {
@@ -128,6 +128,6 @@ function alertRowHTML(st, x) {
   var r = x.rule, what = r.kind === 'points' ? 'مجموع نقاط المخالفات ' + x.value + ' (الحد ' + r.count + ')' : x.value + ' مخالفة ' + r.level + ' (الحد ' + r.count + ')';
   return '<div class="alert-row">' + ringHTML(scoreOf(st.id).score, 46, 5) + '<div><b class="clickable" data-act="openStudent" data-id="' + esc(st.id) + '">' + esc(st.name) + '</b> <span class="tag">' + esc(st['class']) + '</span>' +
     '<div class="mut" style="font-size:13px">' + esc(what) + (x.level > 1 ? ' · للمرة ' + x.level : '') + '</div><div style="font-weight:600;color:var(--neg)">' + ic('ladder') + ' ' + esc(r.action) + '</div></div>' +
-    '<div class="acts"><button class="btn wa sm" data-act="waLadder" data-id="' + esc(st.id) + '" data-rule="' + esc(r.id) + '">' + ic('wa') + 'واتساب</button>' +
+    '<div class="acts">' +
     (isAdmin() ? '<button class="btn gh sm" data-act="openCase" data-id="' + esc(st.id) + '">' + ic('folder') + 'ملف حالة</button><button class="btn pri sm" data-act="ack" data-id="' + esc(st.id) + '" data-rule="' + esc(r.id) + '" data-level="' + x.level + '">' + ic('check') + 'تم الإجراء</button>' : '<span class="mut" style="font-size:12px">أبلغ إدارة المدرسة</span>') + '</div></div>';
 }
