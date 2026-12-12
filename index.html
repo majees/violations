@@ -3,27 +3,31 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0f5f5c">
+<meta name="theme-color" content="#4338ca">
+<meta name="robots" content="noindex, nofollow">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="المخالفات">
-<meta name="robots" content="noindex, nofollow">
-<title>بوابة المخالفات — مدرسة ضرار بن الخطاب للبنين</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230f5f5c'/%3E%3Cpath d='M32 12l16 6v12c0 9-6.4 16.6-16 18-9.6-1.4-16-9-16-18V18z' fill='%23f3d49b'/%3E%3Cpath d='M25 31l5 5 9-10' stroke='%230f5f5c' stroke-width='4' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<meta name="apple-mobile-web-app-title" content="رصيد">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<title>رصيد — منصة متابعة السلوك</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=2.0.0">
+<link href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css?v=3.0.0.2612121916">
+<script>try{var t=localStorage.getItem('rs_theme');t=t?JSON.parse(t):'';if(!t&&matchMedia('(prefers-color-scheme: dark)').matches)t='dark';document.documentElement.setAttribute('data-theme',t||'light');var b=JSON.parse(localStorage.getItem('rs_brand')||'null');if(b&&b.accent)document.documentElement.style.setProperty('--acc',b.accent);}catch(e){}</script>
 </head>
 <body>
-<div id="app"><div class="loading-screen"><div class="spinner dark"></div></div></div>
-<noscript><p style="text-align:center;padding:40px">يرجى تفعيل JavaScript لاستخدام البوابة.</p></noscript>
+<div id="app"><div class="loading"><span class="spin"></span></div></div>
+<noscript><p style="text-align:center;padding:40px">يرجى تفعيل JavaScript لاستخدام المنصة.</p></noscript>
 <script>window.addEventListener("error",function(e){if(/config\.js/.test(e.filename||""))window.__CONFIG_ERROR=e.message;});</script>
 <script src="vendor/firebase-app-compat.js"></script>
 <script src="vendor/firebase-auth-compat.js"></script>
 <script src="vendor/firebase-database-compat.js"></script>
-<script src="config.js?v=2.0.0"></script>
-<script src="portal-core.js?v=2.0.0"></script>
-<script src="app.js?v=2.0.0"></script>
+<script src="config.js?v=3.0.0.2612121916"></script>
+<script src="portal-core.js?v=3.0.0.2612121916"></script>
+<script src="app.js?v=3.0.0.2612121916"></script>
 </body>
 </html>

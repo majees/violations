@@ -1,10 +1,10 @@
-/* بوابة المخالفات — النواة المشتركة + النسخة التجريبية (ملف مُولَّد، لا تعدّله) */
+/* رصيد — النواة المشتركة (ملف مُولَّد، لا تعدّله) */
 /* =====================================================================
  *  بوابة المخالفات — المنطق المشترك (يعمل في Google Apps Script وفي المتصفح)
  *  لا تعدّل هذا الجزء إلا إذا كنت تعرف ما تفعل.
  * ===================================================================== */
 var PORTAL = (function () {
-  var VERSION = '2.0.0';
+  var VERSION = '3.0.0';
   var DEFAULT_SCHOOL = 'مدرسة ضرار بن الخطاب للبنين (5-7)';
 
   var TABLES = {
@@ -15,13 +15,17 @@ var PORTAL = (function () {
     classes: { sheet: 'الصفوف', fields: ['name'], headers: ['الصف'] },
     students: { sheet: 'الطلاب', fields: ['id', 'name', 'class', 'guardian', 'phone'],
       headers: ['المعرف', 'اسم الطالب', 'الصف', 'ولي الأمر', 'هاتف ولي الأمر'] },
-    types: { sheet: 'أنواع المخالفات', fields: ['id', 'name', 'level', 'points'],
-      headers: ['المعرف', 'المخالفة', 'الدرجة', 'النقاط'] },
+    types: { sheet: 'أنواع المخالفات', fields: ['id', 'name', 'level', 'points', 'kind'],
+      headers: ['المعرف', 'المخالفة', 'الدرجة', 'النقاط', 'النوع'] },
+    cases: { sheet: 'الحالات', fields: ['id', 'studentId', 'studentName', 'class', 'status', 'reason', 'openedAt', 'closedAt', 'outcome', 'entries'],
+      headers: ['المعرف', 'معرف الطالب', 'اسم الطالب', 'الصف', 'الحالة', 'السبب', 'تاريخ الفتح', 'تاريخ الإغلاق', 'النتيجة', 'المتابعات'] },
+    acks: { sheet: 'الإجراءات المنفذة', fields: ['id', 'studentId', 'ruleId', 'level', 'at', 'note'],
+      headers: ['المعرف', 'معرف الطالب', 'القاعدة', 'المستوى', 'التاريخ', 'ملاحظة'] },
     violations: { sheet: 'المخالفات',
       fields: ['id', 'date', 'time', 'period', 'studentId', 'studentName', 'class', 'teacherId', 'teacherName',
-        'typeId', 'typeName', 'level', 'points', 'action', 'notes', 'createdAt'],
+        'typeId', 'typeName', 'level', 'points', 'action', 'notes', 'createdAt', 'kind'],
       headers: ['المعرف', 'التاريخ', 'الوقت', 'الحصة', 'معرف الطالب', 'اسم الطالب', 'الصف', 'معرف المعلم', 'اسم المعلم',
-        'معرف المخالفة', 'المخالفة', 'الدرجة', 'النقاط', 'الإجراء المتخذ', 'ملاحظات', 'وقت التسجيل'] }
+        'معرف المخالفة', 'المخالفة', 'الدرجة', 'النقاط', 'الإجراء المتخذ', 'ملاحظات', 'وقت التسجيل', 'النوع'] }
   };
 
   var LEVELS = ['بسيطة', 'متوسطة', 'جسيمة'];
@@ -41,6 +45,22 @@ var PORTAL = (function () {
     ['إتلاف ممتلكات المدرسة', 'جسيمة', 3],
     ['الهروب من المدرسة', 'جسيمة', 3]
   ];
+
+  var DEFAULT_POS_TYPES = [
+    ['مشاركة متميزة في الحصة', 2], ['مساعدة زميل', 1], ['الالتزام والانضباط', 1], ['تحسّن ملحوظ في السلوك', 2],
+    ['مبادرة أو عمل تطوعي', 3], ['تفوّق في نشاط أو اختبار', 2], ['النظافة والترتيب', 1], ['احترام وأدب في التعامل', 1]
+  ];
+  var DEFAULT_LADDER = [
+    { id: 'L1', kind: 'count', level: 'بسيطة', count: 3, action: 'التواصل مع ولي الأمر' },
+    { id: 'L2', kind: 'count', level: 'متوسطة', count: 2, action: 'تحويل الطالب للأخصائي الاجتماعي' },
+    { id: 'L3', kind: 'count', level: 'جسيمة', count: 1, action: 'إبلاغ إدارة المدرسة وفتح ملف حالة' },
+    { id: 'L4', kind: 'points', level: '', count: 10, action: 'استدعاء ولي الأمر إلى المدرسة' }
+  ];
+  var DEFAULT_TEMPLATES = {
+    neg: 'السلام عليكم ورحمة الله،\nولي أمر الطالب {الطالب} المحترم،\nنحيطكم علمًا بأنه تم رصد ملاحظة سلوكية على ابنكم: «{السلوك}» بتاريخ {التاريخ}.\nنأمل تعاونكم في توجيهه، شاكرين لكم حسن متابعتكم.\n{المدرسة}',
+    pos: 'السلام عليكم ورحمة الله،\nولي أمر الطالب {الطالب} المحترم،\nيسعدنا إبلاغكم بتميّز ابنكم: «{السلوك}» بتاريخ {التاريخ}. نفخر به ونتمنى له دوام التفوق.\n{المدرسة}',
+    ladder: 'السلام عليكم ورحمة الله،\nولي أمر الطالب {الطالب} المحترم،\nنظرًا لتكرار الملاحظات السلوكية على ابنكم، نرجو {الإجراء}.\nشاكرين تعاونكم.\n{المدرسة}'
+  };
 
   /* ------------------------------ أدوات مساعدة ------------------------------ */
   function s(v) { return v === null || v === undefined ? '' : String(v).trim(); }
@@ -65,6 +85,14 @@ var PORTAL = (function () {
     return prefix + Date.now().toString(36).toUpperCase() + Math.random().toString(36).slice(2, 6).toUpperCase();
   }
   function safeId(v) { v = s(v); return /^[A-Za-z0-9_-]{2,40}$/.test(v) ? v : ''; }
+  var PIN_LETTERS = 'abcdefghjkmnpqrstuvwxyz';
+  function normPin(v) { return latinDigits(s(v)).toLowerCase().replace(/\s+/g, ''); }
+  function isValidPin(p) { p = s(p); return /^[0-9a-z]{5}$/.test(p) && (p.match(/[a-z]/g) || []).length === 1; }
+  function randomPin() {
+    var d = randomDigits(4).split(''), pos = Math.floor(Math.random() * 5);
+    d.splice(pos, 0, PIN_LETTERS.charAt(Math.floor(Math.random() * PIN_LETTERS.length)));
+    return d.join('');
+  }
   function randomDigits(n) {
     var out = '';
     for (var i = 0; i < n; i++) out += String(Math.floor(Math.random() * 10));
@@ -119,10 +147,10 @@ var PORTAL = (function () {
         { key: 'notifyEmail', value: '', note: 'بريد إلكتروني يصله إشعار عند كل مخالفة جديدة (اتركه فارغًا لإيقاف الإشعارات)' }
       ]);
     }
-    ['teachers', 'classes', 'students', 'violations'].forEach(function (t) { store.read(t); });
+    ['teachers', 'classes', 'students', 'violations', 'cases', 'acks'].forEach(function (t) { store.read(t); });
     if (!store.read('types').length) {
       store.write('types', DEFAULT_TYPES.map(function (t, i) {
-        return { id: 'V' + (101 + i), name: t[0], level: t[1], points: String(t[2]) };
+        return { id: 'V' + (101 + i), name: t[0], level: t[1], points: String(t[2]), kind: 'neg' };
       }));
     }
     return settingsMap(store);
@@ -140,7 +168,7 @@ var PORTAL = (function () {
     if (a.role === 'teacher') {
       var t = findBy(store.read('teachers'), 'id', a.teacherId);
       if (!t) throw fail('لم يتم العثور على المعلم، ربما حُذف من النظام', 'AUTH');
-      if (latinDigits(s(t.pin)) !== latinDigits(s(a.pin))) throw fail('الرقم السري غير صحيح', 'AUTH');
+      if (!s(t.pin) || normPin(t.pin) !== normPin(a.pin)) throw fail('الرقم السري غير صحيح', 'AUTH');
       return { role: 'teacher', id: t.id, name: t.name, classes: splitList(t.classes) };
     }
     throw fail('يلزم تسجيل الدخول أولًا', 'AUTH');
@@ -164,7 +192,8 @@ var PORTAL = (function () {
     var violations = store.read('violations');
     var out = {
       user: user, school: settings.schoolName || DEFAULT_SCHOOL, version: VERSION,
-      types: types, levels: LEVELS, serverTime: new Date().toISOString()
+      types: types, levels: LEVELS, serverTime: new Date().toISOString(),
+      config: publicConfig(settings)
     };
     if (user.role === 'admin') {
       out.teachers = store.read('teachers').map(function (t) {
@@ -174,6 +203,8 @@ var PORTAL = (function () {
       out.students = store.read('students');
       out.violations = violations;
       out.settings = { schoolName: settings.schoolName, notifyEmail: settings.notifyEmail };
+      out.cases = store.read('cases');
+      out.acks = store.read('acks');
     } else {
       var mine = {};
       user.classes.forEach(function (c) { mine[key(c)] = 1; });
@@ -204,20 +235,21 @@ var PORTAL = (function () {
     }
     var type = findBy(store.read('types'), 'id', d.typeId);
     var typeName = type ? type.name : normName(d.typeName);
-    if (!typeName) throw fail('اختر نوع المخالفة');
+    if (!typeName) throw fail('اختر نوع السلوك');
+    var kind = type ? (type.kind === 'pos' ? 'pos' : 'neg') : (d.kind === 'pos' ? 'pos' : 'neg');
     var date = /^\d{4}-\d{2}-\d{2}$/.test(s(d.date)) ? s(d.date) : todayStr();
     var row = {
       id: s(d.id) || uid('M'), date: date, time: s(d.time), period: s(d.period),
       studentId: student.id, studentName: student.name, 'class': cls,
       teacherId: teacher.id, teacherName: teacher.name,
       typeId: type ? type.id : '', typeName: typeName,
-      level: type ? type.level : (LEVELS.indexOf(s(d.level)) >= 0 ? s(d.level) : ''),
-      points: type ? s(type.points) : s(d.points),
+      level: kind === 'pos' ? '' : (type ? type.level : (LEVELS.indexOf(s(d.level)) >= 0 ? s(d.level) : '')),
+      points: type ? s(type.points) : (latinDigits(s(d.points)) || '1'),
       action: normName(d.action), notes: s(d.notes).slice(0, 1000),
-      createdAt: new Date().toISOString()
+      createdAt: new Date().toISOString(), kind: kind
     };
     store.append('violations', row);
-    if (settings.notifyEmail && store.mail) {
+    if (settings.notifyEmail && store.mail && kind === 'neg') {
       try {
         store.mail(settings.notifyEmail,
           'مخالفة جديدة: ' + row.studentName + ' (' + row['class'] + ')',
@@ -252,7 +284,9 @@ var PORTAL = (function () {
     var t = d.id ? findBy(list, 'id', d.id) : null;
     if (!t) { t = { id: uid('T') }; list.push(t); }
     t.name = name;
-    t.pin = latinDigits(s(d.pin)) || t.pin || randomDigits(4);
+    var np = normPin(d.pin);
+    if (np && np !== normPin(t.pin) && !isValidPin(np)) throw fail('الرقم السري يجب أن يكون 5 خانات: 4 أرقام وحرف إنجليزي صغير واحد (مثال: 48k27)');
+    t.pin = np || t.pin || randomPin();
     t.classes = classes.join('، ');
     t.phone = latinDigits(s(d.phone));
     store.write('teachers', list);
@@ -328,14 +362,16 @@ var PORTAL = (function () {
   function saveType(d, store) {
     var list = store.read('types');
     var name = normName(d.name);
-    if (!name) throw fail('اكتب اسم المخالفة');
+    if (!name) throw fail('اكتب وصف السلوك');
     var dup = list.filter(function (x) { return key(x.name) === key(name) && x.id !== d.id; })[0];
-    if (dup) throw fail('هذه المخالفة موجودة مسبقًا');
+    if (dup) throw fail('هذا النوع موجود مسبقًا');
     var t = d.id ? findBy(list, 'id', d.id) : null;
-    if (!t) { t = { id: uid('V') }; list.push(t); }
+    if (!t) { t = { id: uid(d.kind === 'pos' ? 'P' : 'V') }; list.push(t); }
     t.name = name;
-    t.level = LEVELS.indexOf(s(d.level)) >= 0 ? s(d.level) : 'بسيطة';
-    t.points = latinDigits(s(d.points)) || String(LEVELS.indexOf(t.level) + 1);
+    t.kind = d.kind === 'pos' ? 'pos' : (t.kind === 'pos' && d.kind === undefined ? 'pos' : 'neg');
+    t.level = t.kind === 'pos' ? '' : (LEVELS.indexOf(s(d.level)) >= 0 ? s(d.level) : 'بسيطة');
+    var pts = parseInt(latinDigits(s(d.points)), 10);
+    t.points = String(pts > 0 && pts < 100 ? pts : (t.kind === 'pos' ? 1 : LEVELS.indexOf(t.level) + 1));
     store.write('types', list);
     return { type: t };
   }
@@ -355,6 +391,112 @@ var PORTAL = (function () {
     return { deleted: list.length - n.length };
   }
 
+  function parseJSON(v, def) { try { var x = JSON.parse(v); return x && typeof x === 'object' ? x : def; } catch (e) { return def; } }
+  function cleanLadder(list) {
+    if (!Array.isArray(list)) throw fail('سلّم الإجراءات غير صالح');
+    return list.slice(0, 20).map(function (r, i) {
+      var kind = r.kind === 'points' ? 'points' : 'count';
+      var c = parseInt(latinDigits(s(r.count)), 10);
+      if (!(c >= 1 && c <= 200)) throw fail('عدد غير صالح في القاعدة ' + (i + 1));
+      if (!normName(r.action)) throw fail('اكتب الإجراء في القاعدة ' + (i + 1));
+      return { id: /^[A-Za-z0-9]{1,12}$/.test(s(r.id)) ? s(r.id) : 'L' + Date.now().toString(36).slice(-5) + i, kind: kind,
+        level: kind === 'count' && LEVELS.indexOf(s(r.level)) >= 0 ? s(r.level) : (kind === 'count' ? 'بسيطة' : ''), count: c, action: normName(r.action).slice(0, 200) };
+    });
+  }
+  function publicConfig(settings) {
+    var t = parseJSON(settings.templates, {}), tp = {};
+    ['neg', 'pos', 'ladder'].forEach(function (k) { tp[k] = s(t[k]) || DEFAULT_TEMPLATES[k]; });
+    var lad = parseJSON(settings.ladder, null);
+    return { ladder: Array.isArray(lad) ? lad : DEFAULT_LADDER.slice(), templates: tp, brand: parseJSON(settings.brand, { logo: '', accent: '' }) };
+  }
+  function ensurePositive(store) {
+    var list = store.read('types');
+    if (list.some(function (t) { return t.kind === 'pos'; })) return;
+    DEFAULT_POS_TYPES.forEach(function (p, i) { list.push({ id: 'P' + (101 + i), name: p[0], level: '', points: String(p[1]), kind: 'pos' }); });
+    store.write('types', list);
+  }
+  function regeneratePins(d, store) {
+    var list = store.read('teachers'), ids = Array.isArray(d.ids) ? d.ids : null, n = 0;
+    list.forEach(function (t) { if (!ids || ids.indexOf(t.id) >= 0) { if (d.onlyInvalid && isValidPin(t.pin)) return; t.pin = randomPin(); n++; } });
+    store.write('teachers', list);
+    return { changed: n };
+  }
+
+  /* ------------------------------ الحالات ------------------------------ */
+  function saveCase(d, store) {
+    var list = store.read('cases');
+    var c = d.id ? findBy(list, 'id', d.id) : null;
+    if (!c) {
+      var st = findBy(store.read('students'), 'id', d.studentId);
+      if (!st) throw fail('الطالب غير موجود');
+      var open = list.filter(function (x) { return x.studentId === st.id && x.status !== 'closed'; })[0];
+      if (open) return { 'case': open, existing: true };
+      c = { id: uid('C'), studentId: st.id, studentName: st.name, 'class': normClass(st['class']), status: 'open', openedAt: todayStr(), closedAt: '', outcome: '', entries: '[]' };
+      list.push(c);
+    }
+    if (d.reason !== undefined) c.reason = s(d.reason).slice(0, 1000);
+    if (d.status === 'closed') { c.status = 'closed'; c.closedAt = todayStr(); c.outcome = s(d.outcome).slice(0, 1000); }
+    if (d.status === 'open') { c.status = 'open'; c.closedAt = ''; }
+    store.write('cases', list);
+    return { 'case': c };
+  }
+  function addCaseEntry(d, store) {
+    var list = store.read('cases'), c = findBy(list, 'id', d.caseId);
+    if (!c) throw fail('الحالة غير موجودة');
+    var text = s(d.text).slice(0, 2000);
+    if (!text) throw fail('اكتب تفاصيل المتابعة');
+    var entries = parseJSON(c.entries, []);
+    if (!Array.isArray(entries)) entries = [];
+    if (d.removeId) entries = entries.filter(function (e) { return e.id !== d.removeId; });
+    else entries.push({ id: uid('E'), date: /^\d{4}-\d{2}-\d{2}$/.test(s(d.date)) ? s(d.date) : todayStr(), type: normName(d.type) || 'متابعة', text: text });
+    c.entries = JSON.stringify(entries);
+    store.write('cases', list);
+    return { 'case': c };
+  }
+  function removeCaseEntry(d, store) {
+    var list = store.read('cases'), c = findBy(list, 'id', d.caseId);
+    if (!c) throw fail('الحالة غير موجودة');
+    var entries = parseJSON(c.entries, []).filter(function (e) { return e.id !== d.entryId; });
+    c.entries = JSON.stringify(entries); store.write('cases', list);
+    return { 'case': c };
+  }
+  function ackAlert(d, store) {
+    var list = store.read('acks');
+    var sid = s(d.studentId), rid = s(d.ruleId);
+    if (!/^[A-Za-z0-9_-]+$/.test(sid) || !/^[A-Za-z0-9]+$/.test(rid)) throw fail('بيانات غير صالحة');
+    var id = sid + '_' + rid, a = findBy(list, 'id', id);
+    if (!a) { a = { id: id, studentId: sid, ruleId: rid }; list.push(a); }
+    a.level = String(parseInt(d.level, 10) || 1); a.at = todayStr(); a.note = s(d.note).slice(0, 300);
+    store.write('acks', list);
+    return { ack: a };
+  }
+
+  /* ------------------------------ تحليلات مشتركة ------------------------------ */
+  function studentScore(list) {
+    var r = { neg: 0, pos: 0, negPts: 0, posPts: 0, byLevel: {} };
+    list.forEach(function (v) {
+      var p = parseFloat(v.points) || (v.kind === 'pos' ? 1 : 1);
+      if (v.kind === 'pos') { r.pos++; r.posPts += p; }
+      else { r.neg++; r.negPts += p; var L = v.level || 'غير مصنفة'; r.byLevel[L] = (r.byLevel[L] || 0) + 1; }
+    });
+    r.score = Math.max(0, Math.min(100, 100 - r.negPts + r.posPts));
+    r.band = r.score >= 90 ? 'ممتاز' : r.score >= 75 ? 'جيد' : r.score >= 55 ? 'يحتاج متابعة' : 'حرج';
+    return r;
+  }
+  /** يقيّم سلّم الإجراءات لطالب: يعيد القواعد التي بلغها ولم يُنفَّذ إجراؤها */
+  function evalLadder(list, ladder, acks) {
+    var sc = studentScore(list), out = [];
+    (ladder || []).forEach(function (r) {
+      var val = r.kind === 'points' ? sc.negPts : (sc.byLevel[r.level] || 0);
+      var lvl = Math.floor(val / (r.count || 1));
+      if (lvl < 1) return;
+      var done = 0;
+      (acks || []).forEach(function (a) { if (a.ruleId === r.id) done = Math.max(done, parseInt(a.level, 10) || 0); });
+      out.push({ rule: r, value: val, level: lvl, done: done, pending: lvl > done });
+    });
+    return out;
+  }
+
   function saveSettings(d, store) {
     if (d.schoolName !== undefined) {
       if (!normName(d.schoolName)) throw fail('اسم المدرسة مطلوب');
@@ -365,8 +507,19 @@ var PORTAL = (function () {
       if (em && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) throw fail('البريد الإلكتروني غير صحيح');
       setSetting(store, 'notifyEmail', em);
     }
+    if (d.ladder !== undefined) setSetting(store, 'ladder', JSON.stringify(cleanLadder(d.ladder)));
+    if (d.templates !== undefined) {
+      var tp = {}; ['neg', 'pos', 'ladder'].forEach(function (k) { tp[k] = s(d.templates[k]).slice(0, 1500) || DEFAULT_TEMPLATES[k]; });
+      setSetting(store, 'templates', JSON.stringify(tp));
+    }
+    if (d.brand !== undefined) {
+      var b = d.brand || {}, logo = s(b.logo);
+      if (logo && !/^data:image\/(png|jpeg|webp|svg\+xml);base64,/.test(logo)) throw fail('صيغة الشعار غير مدعومة');
+      if (logo.length > 200000) throw fail('الشعار كبير جدًا');
+      setSetting(store, 'brand', JSON.stringify({ logo: logo, accent: /^#[0-9a-fA-F]{6}$/.test(s(b.accent)) ? s(b.accent) : '' }));
+    }
     if (d.adminPassword !== undefined && s(d.adminPassword)) {
-      if (s(d.adminPassword).length < 4) throw fail('كلمة المرور قصيرة جدًا (4 خانات على الأقل)');
+      if (s(d.adminPassword).length < 6) throw fail('كلمة مرور المدير قصيرة (6 خانات على الأقل)');
       setSetting(store, 'adminPassword', latinDigits(s(d.adminPassword)));
     }
     return { saved: true };
@@ -417,7 +570,7 @@ var PORTAL = (function () {
     if (hasAny(h, ['معرف الطالب']) && hasAny(h, ['معرف المعلم'])) return 'violations';
     if (/ربط|توزيع|تكليف|انصبه|نصاب/.test(n)) return 'links';
     if (/معلم|مدرس|teacher/.test(n)) return 'teachers';
-    if (/مخالف|سلوك|violation|type/.test(n)) return 'types';
+    if (/مخالف|سلوك|violation|type|ايجاب|تعزيز/.test(n)) return 'types';
     if (/طالب|طلاب|طلبه|تلاميذ|student/.test(n)) return 'students';
     if (/^(ال)?(صفوف|فصول)$|^classes?$/.test(n)) return 'classes';
     if (hasAny(h, K.teacher) && hasAny(h, K.pin)) return 'teachers';
@@ -470,6 +623,7 @@ var PORTAL = (function () {
         col.cls = findCol(hdr, K.cls, used);
         col.name = findCol(hdr, K.name.concat(K.student), used);
       } else if (kind === 'types') {
+        col.kind = findCol(hdr, ['النوع', 'نوع السلوك', 'kind'], used);
         col.level = findCol(hdr, K.level, used);
         col.points = findCol(hdr, K.points, used);
         col.name = findCol(hdr, K.vname, used);
@@ -507,7 +661,8 @@ var PORTAL = (function () {
           var lv = normName(get(col.level));
           var lvl = LEVELS.filter(function (L) { return key(lv).indexOf(key(L).slice(0, 4)) >= 0; })[0] || '';
           if (!lvl) { var num = parseInt(latinDigits(lv), 10); if (num >= 1 && num <= 3) lvl = LEVELS[num - 1]; }
-          res.types.push({ id: get(col.id), name: name, level: lvl || 'بسيطة', points: latinDigits(get(col.points)) });
+          var isPos = /ايجاب|تعزيز|تميز|positive/.test(key(sheetName)) || /ايجاب|pos/.test(key(get(col.kind)));
+          res.types.push({ id: get(col.id), name: name, kind: isPos ? 'pos' : 'neg', level: isPos ? '' : (lvl || 'بسيطة'), points: latinDigits(get(col.points)) });
         } else if (kind === 'classes') {
           res.classes.push(normClass(name));
         }
@@ -520,7 +675,7 @@ var PORTAL = (function () {
   function importData(d, store) {
     var p = parseImport(d.sheets);
     var mode = d.mode === 'replace' ? 'replace' : 'merge';
-    var sum = { teachers: { added: 0, updated: 0 }, students: { added: 0, updated: 0 }, types: { added: 0, updated: 0 }, classes: 0, report: p.report };
+    var sum = { pinsGenerated: 0, teachers: { added: 0, updated: 0 }, students: { added: 0, updated: 0 }, types: { added: 0, updated: 0 }, classes: 0, report: p.report };
     var T = store.read('teachers'), S = store.read('students'), Y = store.read('types'), C = store.read('classes');
 
     // ربط المعلمين بالصفوف من ورقة «الربط»
@@ -546,12 +701,14 @@ var PORTAL = (function () {
     p.teachers.forEach(function (it) {
       var t = T.filter(function (x) { return key(x.name) === key(it.name); })[0];
       if (t) {
-        if (it.pin) t.pin = it.pin;
+        if (it.pin) { if (isValidPin(normPin(it.pin))) t.pin = normPin(it.pin); else { t.pin = randomPin(); sum.pinsGenerated++; } }
+        else if (!isValidPin(t.pin)) { t.pin = randomPin(); sum.pinsGenerated++; }
         if (it.classes.length) t.classes = it.fromLinks ? uniq(splitList(t.classes).concat(it.classes)).sort(classSort).join('، ') : uniq(it.classes).sort(classSort).join('، ');
         if (it.phone) t.phone = it.phone;
         sum.teachers.updated++;
       } else {
-        T.push({ id: safeId(it.id) || uid('T'), name: it.name, pin: it.pin || randomDigits(4), classes: uniq(it.classes).sort(classSort).join('، '), phone: it.phone || '' });
+        var ipin = isValidPin(normPin(it.pin)) ? normPin(it.pin) : (sum.pinsGenerated++, randomPin());
+        T.push({ id: safeId(it.id) || uid('T'), name: it.name, pin: ipin, classes: uniq(it.classes).sort(classSort).join('، '), phone: it.phone || '' });
         sum.teachers.added++;
       }
     });
@@ -568,8 +725,8 @@ var PORTAL = (function () {
     });
     p.types.forEach(function (it) {
       var y = Y.filter(function (x) { return key(x.name) === key(it.name); })[0];
-      if (y) { y.level = it.level; if (it.points) y.points = it.points; sum.types.updated++; }
-      else { Y.push({ id: safeId(it.id) || uid('V'), name: it.name, level: it.level, points: it.points || String(LEVELS.indexOf(it.level) + 1) }); sum.types.added++; }
+      if (y) { y.level = it.level; y.kind = it.kind; if (it.points) y.points = it.points; sum.types.updated++; }
+      else { Y.push({ id: safeId(it.id) || uid(it.kind === 'pos' ? 'P' : 'V'), name: it.name, level: it.level, kind: it.kind, points: it.points || (it.kind === 'pos' ? '1' : String(LEVELS.indexOf(it.level) + 1)) }); sum.types.added++; }
     });
 
     if (p.violations.length) {
@@ -599,7 +756,7 @@ var PORTAL = (function () {
       var action = s(req.action);
       var settings = ensureSetup(store);
       if (action === 'ping' || action === 'publicInfo') {
-        return { ok: true, school: settings.schoolName || DEFAULT_SCHOOL, version: VERSION, teachers: publicTeachers(store.read('teachers')) };
+        return { ok: true, school: settings.schoolName || DEFAULT_SCHOOL, version: VERSION, teachers: publicTeachers(store.read('teachers')), brand: publicConfig(settings).brand };
       }
       var user = authenticate(req, store, settings);
       var d = req.data || {};
@@ -607,7 +764,14 @@ var PORTAL = (function () {
       if (action === 'bootstrap') { var b = bootstrap(user, store, settings); b.ok = true; return b; }
 
       var write = function (fn) { var r = store.lock(fn); r.ok = true; return r; };
+      if (user.role === 'admin' && action !== 'login') ensurePositive(store);
       if (action === 'addViolation') return write(function () { return addViolation(user, d, store, settings); });
+      if (action === 'addMany') return write(function () {
+        var items = Array.isArray(d.items) ? d.items.slice(0, 80) : [], res = [];
+        if (!items.length) throw fail('اختر طالبًا واحدًا على الأقل');
+        items.forEach(function (it) { res.push(addViolation(user, it, store, settings).violation); });
+        return { violations: res };
+      });
       if (action === 'deleteViolation') return write(function () { return deleteViolation(user, d, store); });
 
       if (user.role !== 'admin') throw fail('هذه العملية متاحة لمدير النظام فقط', 'FORBIDDEN');
@@ -622,6 +786,12 @@ var PORTAL = (function () {
         case 'saveType': return write(function () { return saveType(d, store); });
         case 'deleteType': return write(function () { return deleteRow('types', d, store); });
         case 'saveSettings': return write(function () { return saveSettings(d, store); });
+        case 'regeneratePins': return write(function () { return regeneratePins(d, store); });
+        case 'saveCase': return write(function () { return saveCase(d, store); });
+        case 'addCaseEntry': return write(function () { return addCaseEntry(d, store); });
+        case 'removeCaseEntry': return write(function () { return removeCaseEntry(d, store); });
+        case 'deleteCase': return write(function () { return deleteRow('cases', d, store); });
+        case 'ackAlert': return write(function () { return ackAlert(d, store); });
         case 'importData': return write(function () { return importData(d, store); });
         case 'importFromUrl':
           if (!store.readExternal) throw fail('الاستيراد من رابط غير متاح هنا. افتح الملف في Google Sheets ثم: ملف ← تنزيل ← Microsoft Excel، واستورد الملف الناتج');
@@ -640,7 +810,9 @@ var PORTAL = (function () {
   return {
     VERSION: VERSION, TABLES: TABLES, LEVELS: LEVELS, DEFAULT_SCHOOL: DEFAULT_SCHOOL,
     handle: handle, parseImport: parseImport, normClass: normClass, normName: normName,
-    key: key, classSort: classSort, splitList: splitList, uid: uid, latinDigits: latinDigits, randomDigits: randomDigits
+    key: key, classSort: classSort, splitList: splitList, uid: uid, latinDigits: latinDigits, randomDigits: randomDigits,
+    randomPin: randomPin, isValidPin: isValidPin, normPin: normPin, studentScore: studentScore, evalLadder: evalLadder,
+    DEFAULT_LADDER: DEFAULT_LADDER, DEFAULT_TEMPLATES: DEFAULT_TEMPLATES, publicConfig: publicConfig
   };
 })();
 
@@ -669,17 +841,17 @@ var DemoBackend = (function () {
 
   function seed() {
     PORTAL.handle({ action: 'ping' }, store);
-    var st = mem.settings; st.forEach(function (r) { if (r.key === 'adminPassword') r.value = '1234'; });
+    var st = mem.settings; st.forEach(function (r) { if (r.key === 'adminPassword') r.value = '123456'; });
     var first = ['أحمد', 'محمد', 'سالم', 'خالد', 'سعيد', 'عبدالله', 'يوسف', 'حمد', 'ناصر', 'فهد', 'علي', 'مازن', 'هيثم', 'عمر', 'بدر', 'سيف', 'راشد', 'مالك', 'زياد', 'إبراهيم'];
     var last = ['البلوشي', 'الحارثي', 'السعدي', 'الهنائي', 'الكندي', 'الريامي', 'العامري', 'الشكيلي', 'المعمري', 'الغافري', 'البوسعيدي', 'الراشدي'];
     var mid = ['سالم', 'محمد', 'خلفان', 'سعيد', 'علي', 'حمد', 'ناصر', 'سليمان'];
     var classes = ['5/1', '5/2', '6/1', '6/2', '7/1', '7/2'];
     var sheets = {
       'المعلمون': [['اسم المعلم', 'الرقم السري', 'الصفوف التي يدرسها'],
-        ['محمد بن سالم الحارثي', '1111', '7/1، 7/2'],
-        ['خالد بن سعيد الكندي', '2222', '5/1، 5/2، 6/1'],
-        ['سعيد بن علي العامري', '3333', '6/1، 6/2، 7/1'],
-        ['ناصر بن حمد الريامي', '4444', '5/2، 6/2، 7/2']],
+        ['محمد بن سالم الحارثي', '1111a', '7/1، 7/2'],
+        ['خالد بن سعيد الكندي', '2222b', '5/1، 5/2، 6/1'],
+        ['سعيد بن علي العامري', '3333c', '6/1، 6/2، 7/1'],
+        ['ناصر بن حمد الريامي', '4444d', '5/2، 6/2، 7/2']],
       'الطلاب': [['اسم الطالب', 'الصف']]
     };
     var n = 0;
@@ -689,22 +861,25 @@ var DemoBackend = (function () {
         n++;
       }
     });
-    PORTAL.handle({ action: 'importData', auth: { role: 'admin', password: '1234' }, data: { sheets: sheets, mode: 'replace' } }, store);
+    PORTAL.handle({ action: 'importData', auth: { role: 'admin', password: '123456' }, data: { sheets: sheets, mode: 'replace' } }, store);
     // مخالفات عشوائية خلال آخر 30 يومًا
-    var students = mem.students, types = mem.types, teachers = mem.teachers;
+    var students = mem.students, teachers = mem.teachers;
+    var types = mem.types.filter(function (t) { return t.kind !== 'pos'; }), ptypes = mem.types.filter(function (t) { return t.kind === 'pos'; });
     var actions = ['تنبيه شفهي', 'إنذار كتابي', 'التواصل مع ولي الأمر', 'تحويل للأخصائي الاجتماعي', ''];
     var vs = [];
-    for (var k = 0; k < 70; k++) {
+    var periods = ['الطابور الصباحي', 'الحصة 1', 'الحصة 2', 'الحصة 3', 'الحصة 4', 'الحصة 5', 'الحصة 6', 'الحصة 7', 'الفسحة'];
+    for (var k = 0; k < 140; k++) {
       var s = students[(k * 13 + 5) % students.length];
       var tt = teachers.filter(function (t) { return t.classes.indexOf(s['class']) >= 0; });
       var t = tt[k % tt.length];
-      var ty = k % 6 === 0 ? types[(k * 5) % types.length] : types[(k * 7) % 9];
-      var d = new Date(); d.setDate(d.getDate() - (k % 30));
+      var isPos = k % 3 === 1;
+      var ty = isPos ? ptypes[(k * 3) % ptypes.length] : (k % 6 === 0 ? types[(k * 5) % types.length] : types[(k * 7) % 9]);
+      var d = new Date(); d.setDate(d.getDate() - ((k * 7) % 60));
       if (d.getDay() === 5 || d.getDay() === 6) d.setDate(d.getDate() - 2);
       var ds = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
-      vs.push({ id: 'M' + (1000 + k), date: ds, time: '', period: String(1 + (k % 7)), studentId: s.id, studentName: s.name, 'class': s['class'],
-        teacherId: t.id, teacherName: t.name, typeId: ty.id, typeName: ty.name, level: ty.level, points: ty.points,
-        action: actions[k % actions.length], notes: '', createdAt: d.toISOString() });
+      vs.push({ id: 'M' + (1000 + k), date: ds, time: '', period: periods[(k * 5 + (k % 4)) % periods.length], studentId: s.id, studentName: s.name, 'class': s['class'],
+        teacherId: t.id, teacherName: t.name, typeId: ty.id, typeName: ty.name, level: isPos ? '' : ty.level, points: ty.points, kind: isPos ? 'pos' : 'neg',
+        action: isPos ? '' : actions[k % actions.length], notes: '', createdAt: d.toISOString() });
     }
     mem.violations = vs;
     save();
@@ -724,15 +899,18 @@ var DemoBackend = (function () {
  * ===================================================================== */
 var FBBackend = (function () {
   var app = null, db = null, auth = null;
-  var cache = { teachers: null, students: null, types: null, violations: null, config: null, secrets: null };
+  var cache = { teachers: null, students: null, types: null, violations: null, config: null, secrets: null, cases: null, acks: null };
   var subs = [], listening = {}, sessionKey = '', sessionAuth = null, authLost = null, onAuthLostCb = null, onDataCb = null, onConnCb = null;
   var connected = false, readyWaiters = [], debounceT = null;
 
+  var SET_KEYS = ['ladder', 'templates', 'brand'];
+  var TBL = ['students', 'types', 'violations', 'cases', 'acks'];
   function s(v) { return v === null || v === undefined ? '' : String(v); }
   function classKey(c) { return s(c).replace(/\//g, '|').replace(/[.#$\[\]]/g, '_') || '_'; }
   function toArr(v) { if (!v) return []; return Array.isArray(v) ? v.filter(function (x) { return x != null; }) : Object.keys(v).map(function (k) { return v[k]; }); }
   function errMsg(e) {
     var m = (e && (e.code || e.message)) || String(e);
+    if (/PERMISSION_DENIED|permission/i.test(m) && rulesOutdated) return 'قواعد الأمان في Firebase قديمة ولا تسمح بهذه العملية. حدّثها من «الإدارة ← الإعدادات».';
     if (/PERMISSION_DENIED|permission/i.test(m)) return 'رفضت قاعدة البيانات العملية (صلاحيات). تأكد من نسخ قواعد الأمان إلى Firebase، أو أعد تسجيل الدخول.';
     if (/operation-not-allowed|admin-restricted/i.test(m)) return 'تسجيل الدخول المجهول (Anonymous) غير مفعّل في Firebase ← Authentication ← Sign-in method.';
     if (/network|unavailable|offline/i.test(m)) return 'لا يوجد اتصال بالإنترنت';
@@ -763,7 +941,8 @@ var FBBackend = (function () {
   }
 
   /* ---------- الاستماع للبيانات ---------- */
-  function listen(path, key, isAdmin) {
+  var rulesOutdated = false;
+  function listen(path, key, soft) {
     if (listening[key]) return;
     listening[key] = db.ref(path);
     listening[key].on('value', function (snap) {
@@ -771,6 +950,7 @@ var FBBackend = (function () {
       fireReady(); schedule();
     }, function (err) {
       listening[key] = null;
+      if (soft) { rulesOutdated = true; cache[key] = {}; fireReady(); schedule(); return; }
       authLost = errMsg(err);
       if (onAuthLostCb && sessionAuth) onAuthLostCb('انتهت صلاحية الدخول (ربما تغيّر الرقم السري). سجّل الدخول من جديد.');
     });
@@ -779,7 +959,7 @@ var FBBackend = (function () {
     Object.keys(listening).forEach(function (k) { if (listening[k]) listening[k].off(); listening[k] = null; });
     Object.keys(cache).forEach(function (k) { cache[k] = null; });
   }
-  function needed(isAdmin) { var n = ['teachers', 'students', 'types', 'violations', 'config']; if (isAdmin) n.push('secrets'); return n; }
+  function needed(isAdmin) { var n = ['teachers', 'students', 'types', 'violations', 'config']; if (isAdmin) n.push('secrets', 'cases', 'acks'); return n; }
   function isReady(isAdmin) { return needed(isAdmin).every(function (k) { return cache[k] !== null; }); }
   function fireReady() { readyWaiters = readyWaiters.filter(function (w) { if (isReady(w.admin)) { w.res(); return false; } return true; }); }
   function waitReady(isAdmin) {
@@ -795,7 +975,7 @@ var FBBackend = (function () {
     debounceT = setTimeout(function () {
       if (!isReady(sessionAuth.role === 'admin')) return;
       var r = PORTAL.handle({ action: 'bootstrap', auth: sessionAuth }, memStore(sessionAuth).store);
-      if (r.ok) onDataCb(r);
+      if (r.ok) { r.rulesOutdated = rulesOutdated; onDataCb(r); }
     }, 60);
   }
 
@@ -810,13 +990,14 @@ var FBBackend = (function () {
       { key: 'adminPassword', value: isAdmin ? s(a.password) : '\u0000', note: '' },
       { key: 'notifyEmail', value: '', note: '' }
     ];
+    SET_KEYS.forEach(function (k) { if (settings[k]) t.settings.push({ key: k, value: s(settings[k]), note: '' }); });
     t.teachers = Object.keys(cache.teachers || {}).map(function (id) {
       var x = cache.teachers[id] || {};
-      var pin = isAdmin ? s(sec[id] && sec[id].pin) : (id === a.teacherId ? s(a.pin) : '');
+      var pin = isAdmin ? s(sec[id] && sec[id].pin) : (id === a.teacherId ? PORTAL.normPin(a.pin) : '');
       return { id: id, name: s(x.name), pin: pin, classes: toArr(x.classes).join('، '), phone: s(x.phone) };
     });
     t.classes = toArr(conf.classes).map(function (n) { return { name: s(n) }; });
-    ['students', 'types', 'violations'].forEach(function (k) {
+    TBL.forEach(function (k) {
       var fields = PORTAL.TABLES[k].fields;
       t[k] = Object.keys(cache[k] || {}).map(function (id) {
         var x = cache[k][id] || {}, o = {};
@@ -844,12 +1025,12 @@ var FBBackend = (function () {
   /** يحسب الفروق بين البيانات قبل العملية وبعدها ويحوّلها إلى مسارات كتابة */
   function diff(ms, a) {
     var before = ms.start, after = ms.now(), up = {};
-    ['students', 'types', 'violations'].forEach(function (k) {
+    TBL.forEach(function (k) {
       var b = byId(before[k]), c = byId(after[k]);
       Object.keys(c).forEach(function (id) {
         if (!b[id] || JSON.stringify(b[id]) !== JSON.stringify(c[id])) {
           var o = clean(c[id]);
-          if (k !== 'types') o.classKey = classKey(c[id]['class']);
+          if (k === 'students' || k === 'violations') o.classKey = classKey(c[id]['class']);
           up[k + '/' + id] = o;
         }
       });
@@ -873,6 +1054,7 @@ var FBBackend = (function () {
     before.settings.forEach(function (r) { bs[r.key] = r.value; });
     after.settings.forEach(function (r) { cs[r.key] = r.value; });
     if (bs.schoolName !== cs.schoolName) up['config/settings/schoolName'] = cs.schoolName;
+    SET_KEYS.forEach(function (k) { if ((bs[k] || '') !== (cs[k] || '')) up['config/settings/' + k] = cs[k] || null; });
     if (a.role === 'admin' && bs.adminPassword !== cs.adminPassword && cs.adminPassword) {
       up['secrets/admin/password'] = cs.adminPassword;
       up['sessions/' + auth.currentUser.uid + '/secret'] = cs.adminPassword;
@@ -888,8 +1070,8 @@ var FBBackend = (function () {
     stopAll();
     return signIn().then(function (u) {
       var sess = { role: a.role, secret: s(a.role === 'admin' ? a.password : a.pin), at: firebase.database.ServerValue.TIMESTAMP };
-      if (a.role === 'teacher') sess.teacherId = s(a.teacherId);
-      sess.secret = PORTAL.latinDigits(sess.secret);
+      if (a.role === 'teacher') { sess.teacherId = s(a.teacherId); sess.secret = PORTAL.normPin(sess.secret); }
+      else sess.secret = PORTAL.latinDigits(sess.secret);
       return db.ref('sessions/' + u.uid).set(sess).catch(function (e) {
         var err = new Error(a.role === 'admin' ? 'كلمة مرور مدير النظام غير صحيحة' : 'الرقم السري غير صحيح');
         if (!/PERMISSION/i.test(e.code || e.message || '')) err = new Error(errMsg(e));
@@ -900,7 +1082,7 @@ var FBBackend = (function () {
       var admin = a.role === 'admin';
       listen('teachers', 'teachers'); listen('config', 'config');
       listen('students', 'students'); listen('types', 'types'); listen('violations', 'violations');
-      if (admin) listen('secrets', 'secrets');
+      if (admin) { listen('secrets', 'secrets'); listen('cases', 'cases', true); listen('acks', 'acks', true); }
       return waitReady(admin);
     });
   }
@@ -913,14 +1095,14 @@ var FBBackend = (function () {
       var t = r[0].val() || {}, conf = r[1].val() || {};
       var teachers = Object.keys(t).map(function (id) { return { id: id, name: s(t[id].name) }; }).sort(function (x, y) { return x.name.localeCompare(y.name, 'ar'); });
       var st = conf.settings || {};
-      return { ok: true, school: s(st.schoolName) || PORTAL.DEFAULT_SCHOOL, teachers: teachers, needsSetup: !st.setupDone, version: PORTAL.VERSION };
+      return { ok: true, school: s(st.schoolName) || PORTAL.DEFAULT_SCHOOL, teachers: teachers, needsSetup: !st.setupDone, version: PORTAL.VERSION, brand: PORTAL.publicConfig(st).brand };
     });
   }
 
   /** الإعداد لأول مرة: إنشاء كلمة مرور المدير وأنواع المخالفات الافتراضية */
   function setup(password, schoolName) {
     password = PORTAL.latinDigits(s(password).trim());
-    if (password.length < 4) return Promise.resolve({ ok: false, error: 'كلمة المرور قصيرة (4 خانات على الأقل)' });
+    if (password.length < 6) return Promise.resolve({ ok: false, error: 'كلمة المرور قصيرة (6 خانات على الأقل)' });
     return signIn().then(function () {
       return db.ref('secrets/admin').set({ password: password });
     }).catch(function (e) {
@@ -937,20 +1119,26 @@ var FBBackend = (function () {
     }).then(function () { return { ok: true }; }, function (e) { return { ok: false, error: e.message || errMsg(e) }; });
   }
 
+  function offlineGuard(p) {
+    return Promise.race([p, new Promise(function (res, rej) {
+      setTimeout(function () { if (!connected) { var e = new Error('لا يوجد اتصال بالإنترنت'); e.net = true; rej(e); } }, 9000);
+    })]);
+  }
   function request(action, data, a) {
-    if (action === 'ping' || action === 'publicInfo') return publicInfo().catch(function (e) { return { ok: false, error: errMsg(e) }; });
+    if (action === 'ping' || action === 'publicInfo') return offlineGuard(publicInfo()).catch(function (e) { if (e.net) throw e; return { ok: false, error: errMsg(e) }; });
     if (!a) return Promise.resolve({ ok: false, error: 'يلزم تسجيل الدخول أولًا', code: 'AUTH' });
-    return startSession(a).then(function () {
+    return offlineGuard(startSession(a)).then(function () {
       var ms = memStore(a);
       var res = PORTAL.handle({ action: action, auth: a, data: data || {} }, ms.store);
-      if (!res.ok || action === 'bootstrap' || action === 'login') return res;
+      if (res.ok && action === 'bootstrap') res.rulesOutdated = rulesOutdated;
+      if (!res.ok || action === 'login' || (action === 'bootstrap' && a.role !== 'admin')) return res;
       var up = diff(ms, a);
       if (!Object.keys(up).length) return res;
       return withTimeout(db.ref().update(up), 4000).then(function (w) {
         if (!w.done) res.queued = true;
         return res;
       }, function (e) { return { ok: false, error: errMsg(e) }; });
-    }, function (e) { return { ok: false, error: e.message || errMsg(e), code: e.code === 'AUTH' ? 'AUTH' : 'ERR' }; });
+    }, function (e) { if (e.net) throw e; return { ok: false, error: e.message || errMsg(e), code: e.code === 'AUTH' ? 'AUTH' : 'ERR' }; });
   }
 
   function logout() {

@@ -1,0 +1,57 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "config": {
+      ".read": "auth != null",
+      ".write": "(auth != null && root.child('sessions').child(auth.uid).child('role').val() === 'admin' && root.child('secrets/admin/password').exists() && root.child('sessions').child(auth.uid).child('secret').val() === root.child('secrets/admin/password').val())"
+    },
+    "teachers": {
+      ".read": "auth != null",
+      ".write": "(auth != null && root.child('sessions').child(auth.uid).child('role').val() === 'admin' && root.child('secrets/admin/password').exists() && root.child('sessions').child(auth.uid).child('secret').val() === root.child('secrets/admin/password').val())"
+    },
+    "secrets": {
+      ".read": "(auth != null && root.child('sessions').child(auth.uid).child('role').val() === 'admin' && root.child('secrets/admin/password').exists() && root.child('sessions').child(auth.uid).child('secret').val() === root.child('secrets/admin/password').val())",
+      ".write": "(auth != null && root.child('sessions').child(auth.uid).child('role').val() === 'admin' && root.child('secrets/admin/password').exists() && root.child('sessions').child(auth.uid).child('secret').val() === root.child('secrets/admin/password').val())",
+      "admin": {
+        ".write": "auth != null && !data.exists() && newData.child('password').isString() && newData.child('password').val().length >= 6"
+      },
+      "teachers": {
+        "$tid": {
+          "pin": {
+            ".validate": "newData.isString() && newData.val().matches(/^[0-9a-z]{5}$/) && newData.val().matches(/[a-z]/) && !newData.val().matches(/[a-z].*[a-z]/)"
+          }
+        }
+      }
+    },
+    "sessions": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid && (!newData.exists() || (newData.child('role').val() === 'admin' && newData.parent().parent().child('secrets/admin/password').exists() && newData.child('secret').val() === newData.parent().parent().child('secrets/admin/password').val()) || (newData.child('role').val() === 'teacher' && newData.parent().parent().child('secrets/teachers').child((newData.child('teacherId').val() + '')).child('pin').exists() && newData.child('secret').val() === newData.parent().parent().child('secrets/teachers').child((newData.child('teacherId').val() + '')).child('pin').val()))"
+      }
+    },
+    "students": {
+      ".read": "(auth != null && root.child('sessions').child(auth.uid).child('role').val() === 'admin' && root.child('secrets/admin/password').exists() && root.child('sessions').child(auth.uid).child('secret').val() === root.child('secrets/admin/password').val()) || (auth != null && root.child('sessions').child(auth.uid).child('role').val() === 'teacher' && root.child('secrets/teachers').child((root.child('sessions').child(auth.uid).child('teacherId').val() + '')).child('pin').exists() && root.child('sessions').child(auth.uid).child('secret').val() === root.child('secrets/teachers').child((root.child('sessions').child(auth.uid).child('teacherId').val() + '')).child('pin').val())",
+      ".write": "(auth != null && root.child('sessions').child(auth.uid).child('role').val() === 'admin' && root.child('secrets/admin/password').exists() && root.child('sessions').child(auth.uid).child('secret').val() === root.child('secrets/admin/password').val())"
+    },
+    "cases": {
+      ".read": "(auth != null && root.child('sessions').child(auth.uid).child('role').val() === 'admin' && root.child('secrets/admin/password').exists() && root.child('sessions').child(auth.uid).child('secret').val() === root.child('secrets/admin/password').val())",
+      ".write": "(auth != null && root.child('sessions').child(auth.uid).child('role').val() === 'admin' && root.child('secrets/admin/password').exists() && root.child('sessions').child(auth.uid).child('secret').val() === root.child('secrets/admin/password').val())"
+    },
+    "acks": {
+      ".read": "(auth != null && root.child('sessions').child(auth.uid).child('role').val() === 'admin' && root.child('secrets/admin/password').exists() && root.child('sessions').child(auth.uid).child('secret').val() === root.child('secrets/admin/password').val())",
+      ".write": "(auth != null && root.child('sessions').child(auth.uid).child('role').val() === 'admin' && root.child('secrets/admin/password').exists() && root.child('sessions').child(auth.uid).child('secret').val() === root.child('secrets/admin/password').val())"
+    },
+    "types": {
+      ".read": "(auth != null && root.child('sessions').child(auth.uid).child('role').val() === 'admin' && root.child('secrets/admin/password').exists() && root.child('sessions').child(auth.uid).child('secret').val() === root.child('secrets/admin/password').val()) || (auth != null && root.child('sessions').child(auth.uid).child('role').val() === 'teacher' && root.child('secrets/teachers').child((root.child('sessions').child(auth.uid).child('teacherId').val() + '')).child('pin').exists() && root.child('sessions').child(auth.uid).child('secret').val() === root.child('secrets/teachers').child((root.child('sessions').child(auth.uid).child('teacherId').val() + '')).child('pin').val())",
+      ".write": "(auth != null && root.child('sessions').child(auth.uid).child('role').val() === 'admin' && root.child('secrets/admin/password').exists() && root.child('sessions').child(auth.uid).child('secret').val() === root.child('secrets/admin/password').val())"
+    },
+    "violations": {
+      ".read": "(auth != null && root.child('sessions').child(auth.uid).child('role').val() === 'admin' && root.child('secrets/admin/password').exists() && root.child('sessions').child(auth.uid).child('secret').val() === root.child('secrets/admin/password').val()) || (auth != null && root.child('sessions').child(auth.uid).child('role').val() === 'teacher' && root.child('secrets/teachers').child((root.child('sessions').child(auth.uid).child('teacherId').val() + '')).child('pin').exists() && root.child('sessions').child(auth.uid).child('secret').val() === root.child('secrets/teachers').child((root.child('sessions').child(auth.uid).child('teacherId').val() + '')).child('pin').val())",
+      ".write": "(auth != null && root.child('sessions').child(auth.uid).child('role').val() === 'admin' && root.child('secrets/admin/password').exists() && root.child('sessions').child(auth.uid).child('secret').val() === root.child('secrets/admin/password').val())",
+      "$id": {
+        ".write": "(auth != null && root.child('sessions').child(auth.uid).child('role').val() === 'teacher' && root.child('secrets/teachers').child((root.child('sessions').child(auth.uid).child('teacherId').val() + '')).child('pin').exists() && root.child('sessions').child(auth.uid).child('secret').val() === root.child('secrets/teachers').child((root.child('sessions').child(auth.uid).child('teacherId').val() + '')).child('pin').val()) && ((!data.exists() && newData.exists() && newData.child('teacherId').val() === root.child('sessions').child(auth.uid).child('teacherId').val() && newData.child('classKey').isString() && newData.child('classKey').val() === root.child('students').child(newData.child('studentId').val() + '').child('classKey').val() && root.child('teachers').child((root.child('sessions').child(auth.uid).child('teacherId').val() + '')).child('cls').child(newData.child('classKey').val()).exists()) || (data.exists() && !newData.exists() && data.child('teacherId').val() === root.child('sessions').child(auth.uid).child('teacherId').val()))"
+      }
+    }
+  }
+}
